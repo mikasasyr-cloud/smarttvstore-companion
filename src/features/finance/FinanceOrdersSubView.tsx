@@ -1,0 +1,101 @@
+import type { Database } from 'sql.js';
+import { useMemo, useState } from 'react';
+import { Ltr } from '../../components/Ltr';
+import { formatMoney } from '../../db/decimal';
+import { getCustomerOrders } from '../../db/queries/orders';
+import { useI18n } from '../../i18n';
+
+export function FinanceOrdersSubView({
+  db,
+  expiryDays,
+}: {
+  db: Database;
+  expiryDays: number;
+}) {
+  const { t } = useI18n();
+  const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | 'all'>('active');
+
+  const orders = useMemo(
+    () => getCustomerOrders(db, { statusFilter, expiryDays }),
+    [db, statusFilter, expiryDays],
+  );
+
+  return (
+    <div className="stack-md">
+      <div className="card stack-sm">
+        <div className="segmented">
+          {(
+            [
+              { id: 'active', label: t.ordersActive },
+              { id: 'completed', label: t.ordersCompleted },
+              { id: 'all', label: t.ordersAll },
+            ] as const
+          ).map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`segmented-btn ${statusFilter === s.id ? 'active' : ''}`}
+              onClick={() => setStatusFilter(s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="text-muted">
+          {t.resultsCount}: <Ltr>{orders.length}</Ltr>
+        </div>
+      </div>
+
+      {orders.length === 0 ? (
+        <div className="card text-muted">{t.noResults}</div>
+      ) : (
+        <div className="grid-2">
+          {orders.map((ord) => (
+            <div key={ord.orderId} className="card stack-sm">
+              <div className="row-between">
+                <strong>{ord.partyName}</strong>
+                <div className="row-wrap">
+                  <span
+                    className={`badge ${
+                      ord.orderStatus === 'Completed'
+                        ? 'badge-success'
+                        : ord.orderStatus === 'Cancelled'
+                          ? 'badge-danger'
+                          : 'badge-accent'
+                    }`}
+                  >
+                    {ord.orderStatus}
+                  </span>
+                  {ord.isOverdue && <span className="badge badge-danger">{t.overdueBadge}</span>}
+                </div>
+              </div>
+
+              <div className="mono-code">
+                <Ltr>{ord.productId || ord.customPartName || '—'}</Ltr>
+              </div>
+
+              <div className="row-wrap">
+                {ord.sortId && <span className="badge badge-accent"><Ltr>{ord.sortId}</Ltr></span>}
+                {ord.partLocation && <span className="badge">📍 <Ltr>{ord.partLocation}</Ltr></span>}
+              </div>
+
+              <div className="row-between text-muted">
+                <span>
+                  {t.orderedQtyLabel}: <Ltr>{ord.orderedQty}</Ltr> ({t.storeQtyLabel}: <Ltr>{ord.storeQty}</Ltr>)
+                </span>
+                <span>
+                  {t.agreedPriceLabel}: <Ltr>${formatMoney(ord.agreedPrice)}</Ltr>
+                </span>
+              </div>
+
+              <div className="text-muted">
+                <Ltr>{ord.orderDate.slice(0, 10)}</Ltr>
+                {ord.orderNotes ? ` · ${ord.orderNotes}` : ''}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
