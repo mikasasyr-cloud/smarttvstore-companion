@@ -4,9 +4,10 @@ import { Ltr } from '../../components/Ltr';
 import { formatMoney } from '../../db/decimal';
 import { getFinanceSummary } from '../../db/queries/cashboxes';
 import { useI18n } from '../../i18n';
+import { formatDocStage, formatDocStatus } from '../../i18n/labels';
 
 export function FinanceCashboxesSubView({ db }: { db: Database }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const summary = useMemo(() => getFinanceSummary(db), [db]);
 
   return (
@@ -14,13 +15,13 @@ export function FinanceCashboxesSubView({ db }: { db: Database }) {
       <div className="grid-2">
         <div className="card stack-sm" style={{ borderColor: 'var(--accent-border)' }}>
           <span className="text-muted">{t.totalTreasuryUsd}</span>
-          <strong style={{ fontSize: '1.35rem', color: 'var(--accent)' }}>
+          <strong style={{ fontSize: '1.3rem', color: 'var(--accent)' }}>
             <Ltr>${formatMoney(summary.totalTreasuryUsd)}</Ltr>
           </strong>
         </div>
         <div className="card stack-sm">
           <span className="text-muted">{t.todaySalesUsd}</span>
-          <strong style={{ fontSize: '1.25rem' }}>
+          <strong style={{ fontSize: '1.2rem' }}>
             <Ltr>${formatMoney(summary.todaySalesUsd)}</Ltr>
           </strong>
         </div>
@@ -73,14 +74,14 @@ export function FinanceCashboxesSubView({ db }: { db: Database }) {
               key={inv.invoiceId}
               className="row-between"
               style={{
-                padding: '8px 0',
+                padding: '0.5rem 0',
                 borderBottom: '1px solid var(--border-subtle)',
               }}
             >
               <div>
                 <div className="mono-code"><Ltr>{inv.docNumber}</Ltr> · {inv.partyName}</div>
                 <div className="text-muted">
-                  <Ltr>{inv.docDate.slice(0, 10)}</Ltr> · {inv.docStage} ({inv.docStatus})
+                  <Ltr>{inv.docDate.slice(0, 10)}</Ltr> · {formatDocStage(inv.docStage, lang)} ({formatDocStatus(inv.docStatus, lang)})
                 </div>
               </div>
               <strong className="mono-code">

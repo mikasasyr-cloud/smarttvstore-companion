@@ -1,24 +1,19 @@
-import { useRef, useState } from 'react';
+import { AlertTriangle, MapPin, Phone, RefreshCw, Trash2 } from 'lucide-react';
+import { useRef } from 'react';
 import { Ltr } from '../../components/Ltr';
-import type { DbMetadata, StoreSettingsProfile } from '../../db/types';
+import type { AuthSession, DbMetadata, StoreSettingsProfile } from '../../db/types';
 import { useI18n } from '../../i18n';
-import {
-  getAutoLockOnBackground,
-  hasCustomPin,
-  isValidPinFormat,
-  resetCustomOwnerPin,
-  setAutoLockOnBackground,
-  setCustomOwnerPin,
-} from '../../security/pinStore';
-
+import { getDbFileInputAccept } from '../../utils/filePicker';
 import { InstallAppCard } from './InstallAppCard';
+import { SecuritySettingsCard } from './SecuritySettingsCard';
 
 interface SettingsViewProps {
   metadata: DbMetadata;
   profile: StoreSettingsProfile;
-  isUnlocked: boolean;
+  session: AuthSession;
   onRequestUnlock: () => void;
   onLockNow: () => void;
+  onSignOut: () => void;
   onSelectDbFile: (file: File) => void;
   onClearDb: () => void;
 }
@@ -26,41 +21,16 @@ interface SettingsViewProps {
 export function SettingsView({
   metadata,
   profile,
-  isUnlocked,
+  session,
   onRequestUnlock,
   onLockNow,
+  onSignOut,
   onSelectDbFile,
   onClearDb,
 }: SettingsViewProps) {
   const { t, lang, setLang } = useI18n();
   const fileRef = useRef<HTMLInputElement | null>(null);
-
-  const [autoLock, setAutoLock] = useState(getAutoLockOnBackground);
-  const [customPinActive, setCustomPinActive] = useState(hasCustomPin);
-  const [showPinForm, setShowPinForm] = useState(false);
-  const [newPin, setNewPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
-  const [pinMsg, setPinMsg] = useState<{ text: string; ok: boolean } | null>(null);
-
   const sizeMb = (metadata.fileSizeBytes / (1024 * 1024)).toFixed(2);
-
-  async function handleSaveCustomPin(e: React.FormEvent) {
-    e.preventDefault();
-    if (!isValidPinFormat(newPin)) {
-      setPinMsg({ text: t.pinFormatError, ok: false });
-      return;
-    }
-    if (newPin !== confirmPin) {
-      setPinMsg({ text: t.pinMismatchError, ok: false });
-      return;
-    }
-    await setCustomOwnerPin(newPin);
-    setCustomPinActive(true);
-    setNewPin('');
-    setConfirmPin('');
-    setShowPinForm(false);
-    setPinMsg({ text: t.pinChangedSuccess, ok: true });
-  }
 
   return (
     <div className="stack-md">
@@ -93,6 +63,7 @@ export function SettingsView({
         <input
           ref={fileRef}
           type="file"
+          accept={getDbFileInputAccept()}
           style={{ display: 'none' }}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -101,26 +72,15 @@ export function SettingsView({
           }}
         />
 
-        <div className="row-wrap" style={{ marginTop: 6 }}>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => fileRef.current?.click()}
-          >
-            ↻ {t.updateDbBtn}
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            onClick={() => {
-              if (window.confirm(t.removeDbConfirm)) {
-                onClearDb();
-              }
-            }}
-          >
-            🗑️ {t.removeDbBtn}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ marginTop: '0.25rem' }}
+          onClick={() => fileRef.current?.click()}
+        >
+          <RefreshCw size={16} />
+          <span>{t.updateDbBtn}</span>
+        </button>
       </div>
 
       <div className="card stack-sm">
@@ -130,13 +90,15 @@ export function SettingsView({
           {profile.storeTagline && <div className="text-muted">{profile.storeTagline}</div>}
         </div>
         {profile.phones.map((p, i) => (
-          <div key={i} className="text-muted">
-            📞 <Ltr>{p.value}</Ltr> {p.label ? `(${p.label})` : ''}
+          <div key={i} className="text-muted row-wrap" style={{ gap: '0.35rem' }}>
+            <Phone size={14} />
+            <Ltr>{p.value}</Ltr> {p.label ? `(${p.label})` : ''}
           </div>
         ))}
         {profile.addresses.map((a, i) => (
-          <div key={i} className="text-muted">
-            📍 {a.value} {a.label ? `(${a.label})` : ''}
+          <div key={i} className="text-muted row-wrap" style={{ gap: '0.35rem' }}>
+            <MapPin size={14} />
+            <span>{a.value} {a.label ? `(${a.label})` : ''}</span>
           </div>
         ))}
         {profile.warrantyNote && <div className="text-muted">{profile.warrantyNote}</div>}
@@ -162,101 +124,36 @@ export function SettingsView({
         </div>
       </div>
 
-      <div className="card stack-sm">
-        <h2 className="text-primary-title">{t.securitySettingsTitle}</h2>
-        <div className="row-between">
-          <span>{isUnlocked ? `🔓 ${t.ownerView}` : `🔒 ${t.customerView}`}</span>
-          {isUnlocked ? (
-            <button type="button" className="btn btn-danger btn-sm" onClick={onLockNow}>
-              🔒 {t.lockNow}
-            </button>
-          ) : (
-            <button type="button" className="btn btn-primary btn-sm" onClick={onRequestUnlock}>
-              🔓 {t.unlockOwner}
-            </button>
-          )}
-        </div>
-
-        <label className="row-between" style={{ cursor: 'pointer', gap: 12 }}>
-          <div>
-            <div style={{ fontWeight: 600 }}>{t.autoLockLabel}</div>
-            <div className="text-muted">{t.autoLockDesc}</div>
-          </div>
-          <input
-            type="checkbox"
-            checked={autoLock}
-            style={{ width: 22, height: 22 }}
-            onChange={(e) => {
-              setAutoLock(e.target.checked);
-              setAutoLockOnBackground(e.target.checked);
-            }}
-          />
-        </label>
-
-        {isUnlocked && (
-          <div className="stack-sm" style={{ marginTop: 6 }}>
-            <div className="row-wrap">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  setShowPinForm((v) => !v);
-                  setPinMsg(null);
-                }}
-              >
-                🔑 {t.changePinBtn}
-              </button>
-              {customPinActive && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    resetCustomOwnerPin();
-                    setCustomPinActive(false);
-                    setPinMsg({ text: t.pinResetSuccess, ok: true });
-                  }}
-                >
-                  {t.resetPinBtn}
-                </button>
-              )}
-            </div>
-
-            {showPinForm && (
-              <form className="stack-sm" onSubmit={(e) => void handleSaveCustomPin(e)}>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="input"
-                  value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                  placeholder={t.newPinPlaceholder}
-                />
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  className="input"
-                  value={confirmPin}
-                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-                  placeholder={t.confirmPinPlaceholder}
-                />
-                <button type="submit" className="btn btn-primary">
-                  {t.savePinBtn}
-                </button>
-              </form>
-            )}
-
-            {pinMsg && (
-              <div className={`badge ${pinMsg.ok ? 'badge-success' : 'badge-danger'}`}>
-                {pinMsg.text}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      <SecuritySettingsCard
+        session={session}
+        onRequestUnlock={onRequestUnlock}
+        onLockNow={onLockNow}
+        onSignOut={onSignOut}
+      />
 
       <InstallAppCard />
+
+      <div className="card danger-zone stack-sm">
+        <div className="row-wrap" style={{ gap: '0.45rem', color: 'var(--danger-text)' }}>
+          <AlertTriangle size={18} />
+          <h2 className="text-primary-title">{t.dangerZoneTitle}</h2>
+        </div>
+        <p className="text-muted" style={{ margin: 0, color: 'var(--danger-text)' }}>
+          {t.dangerZoneDesc}
+        </p>
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={() => {
+            if (window.confirm(t.removeDbConfirm)) {
+              onClearDb();
+            }
+          }}
+        >
+          <Trash2 size={16} />
+          <span>{t.removeDbBtn}</span>
+        </button>
+      </div>
     </div>
   );
 }

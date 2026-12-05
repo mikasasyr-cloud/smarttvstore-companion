@@ -1,5 +1,7 @@
+import { FileUp, Globe } from 'lucide-react';
 import { useRef } from 'react';
 import { useI18n } from '../i18n';
+import { getDbFileInputAccept } from '../utils/filePicker';
 
 interface WelcomeEmptyStateProps {
   loading: boolean;
@@ -22,26 +24,27 @@ export function WelcomeEmptyState({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '20px 16px',
-        paddingTop: 'calc(20px + var(--safe-top))',
-        paddingBottom: 'calc(20px + var(--safe-bottom))',
+        padding: '1.25rem 1rem',
+        paddingTop: 'calc(1.25rem + var(--safe-top))',
+        paddingBottom: 'calc(1.25rem + var(--safe-bottom))',
       }}
     >
-      <div className="card stack-lg" style={{ maxWidth: 460, width: '100%', textAlign: 'center' }}>
+      <div className="card stack-lg" style={{ maxWidth: '28rem', width: '100%', textAlign: 'center' }}>
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="button"
             className="btn btn-sm"
             onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
           >
-            {lang === 'ar' ? 'English' : 'العربية'}
+            <Globe size={16} />
+            <span>{lang === 'ar' ? 'English' : 'العربية'}</span>
           </button>
         </div>
 
         <img
           src="./icons/icon-192.png"
-          alt={t.appTitle}
-          style={{ width: 88, height: 88, borderRadius: 20, margin: '0 auto' }}
+          alt="SmartTVStore"
+          style={{ width: '5.5rem', height: '5.5rem', borderRadius: '1.25rem', margin: '0 auto' }}
         />
 
         <div className="stack-sm">
@@ -52,7 +55,7 @@ export function WelcomeEmptyState({
         </div>
 
         {errorMessage && (
-          <div className="badge badge-danger" style={{ whiteSpace: 'normal', padding: '10px 12px' }}>
+          <div className="badge badge-danger" style={{ whiteSpace: 'normal', padding: '0.625rem 0.75rem' }}>
             {errorMessage}
           </div>
         )}
@@ -60,6 +63,7 @@ export function WelcomeEmptyState({
         <input
           ref={fileInputRef}
           type="file"
+          accept={getDbFileInputAccept()}
           style={{ display: 'none' }}
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -72,10 +76,11 @@ export function WelcomeEmptyState({
           type="button"
           className="btn btn-primary"
           disabled={loading}
-          style={{ width: '100%', minHeight: 50, fontSize: '1rem' }}
+          style={{ width: '100%', minHeight: '3.125rem', fontSize: '1rem' }}
           onClick={() => fileInputRef.current?.click()}
         >
-          {loading ? t.loadingDb : `📂 ${t.importDbBtn}`}
+          <FileUp size={18} />
+          <span>{loading ? t.loadingDb : t.importDbBtn}</span>
         </button>
       </div>
     </div>

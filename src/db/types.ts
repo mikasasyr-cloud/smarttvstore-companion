@@ -224,6 +224,29 @@ export interface PartyDetail {
   recentTransactions: AccountTransactionRow[];
 }
 
+export type UserRoleKind = 'Admin' | 'Operator' | 'Viewer';
+
+export interface AppUserRecord {
+  userName: string;
+  passwordHash: string;
+  passwordSalt: string;
+  userRole: UserRoleKind;
+  userNote: string | null;
+  failedAttempts: number;
+  lockoutUntil: string | null;
+  isDisabled: boolean;
+}
+
+export interface AuthSession {
+  userName: string;
+  role: UserRoleKind;
+  isPrivacyLocked: boolean;
+}
+
+export type StockStatusLevel = 'in_stock' | 'low' | 'out';
+export type StockFilterMode = 'in_stock' | 'all' | 'low' | 'out' | 'backstock';
+export type InventorySortMode = 'newest' | 'code_asc' | 'qty_desc' | 'qty_asc';
+
 export interface CustomerOrderRow {
   orderId: number;
   productId: string | null;

@@ -3,9 +3,12 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   getActivePinHash,
+  getPinLockoutState,
   hasCustomPin,
   isValidPinFormat,
+  recordFailedPinAttempt,
   resetCustomOwnerPin,
+  resetPinLockout,
   setCustomOwnerPin,
   verifyOwnerPin,
 } from './pinStore';
@@ -55,7 +58,7 @@ function collectSourceFiles(dir: string): string[] {
   return results;
 }
 
-describe('PIN security & SHA-256 verification', () => {
+describe('PIN security, SHA-256 & progressive lockout', () => {
   beforeEach(() => {
     Object.defineProperty(globalThis, 'localStorage', {
       value: createMemoryStorage(),
@@ -90,6 +93,39 @@ describe('PIN security & SHA-256 verification', () => {
     expect(hasCustomPin()).toBe(false);
     expect(getActivePinHash()).toBe(DEFAULT_OWNER_PIN_HASH);
     expect(await verifyOwnerPin('4829')).toBe(false);
+  });
+
+  it('enforces progressive persistent lockout at 5, 8, and 10 failed attempts', () => {
+    const t0 = 1_700_000_000_000;
+    for (let i = 1; i <= 4; i++) {
+      const s = recordFailedPinAttempt(t0);
+      expect(s.isLockedOut).toBe(false);
+      expect(s.failedAttempts).toBe(i);
+    }
+
+    const at5 = recordFailedPinAttempt(t0);
+    expect(at5.isLockedOut).toBe(true);
+    expect(at5.remainingSeconds).toBe(30);
+    expect(getPinLockoutState(t0 + 15_000).remainingSeconds).toBe(15);
+    expect(getPinLockoutState(t0 + 31_000).isLockedOut).toBe(false);
+
+    recordFailedPinAttempt(t0 + 32_000);
+    recordFailedPinAttempt(t0 + 32_000);
+    const at8 = recordFailedPinAttempt(t0 + 32_000);
+    expect(at8.failedAttempts).toBe(8);
+    expect(at8.isLockedOut).toBe(true);
+    expect(at8.remainingSeconds).toBe(300);
+
+    recordFailedPinAttempt(t0 + 400_000);
+    const at10 = recordFailedPinAttempt(t0 + 400_000);
+    expect(at10.failedAttempts).toBe(10);
+    expect(at10.isLockedOut).toBe(true);
+    expect(at10.remainingSeconds).toBe(900);
+
+    resetPinLockout();
+    const afterReset = getPinLockoutState(t0 + 400_000);
+    expect(afterReset.failedAttempts).toBe(0);
+    expect(afterReset.isLockedOut).toBe(false);
   });
 
   it('contains zero plaintext default PIN digits anywhere in repository files', () => {

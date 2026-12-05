@@ -1,9 +1,11 @@
 import type { Database } from 'sql.js';
+import { MapPin } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { formatMoney } from '../../db/decimal';
 import { getCustomerOrders } from '../../db/queries/orders';
 import { useI18n } from '../../i18n';
+import { formatDocStatus } from '../../i18n/labels';
 
 export function FinanceOrdersSubView({
   db,
@@ -12,7 +14,7 @@ export function FinanceOrdersSubView({
   db: Database;
   expiryDays: number;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | 'all'>('active');
 
   const orders = useMemo(
@@ -41,8 +43,8 @@ export function FinanceOrdersSubView({
             </button>
           ))}
         </div>
-        <div className="text-muted">
-          {t.resultsCount}: <Ltr>{orders.length}</Ltr>
+        <div className="text-muted" style={{ fontSize: '0.8rem' }}>
+          <Ltr>{orders.length}</Ltr> {t.resultsCount}
         </div>
       </div>
 
@@ -64,7 +66,7 @@ export function FinanceOrdersSubView({
                           : 'badge-accent'
                     }`}
                   >
-                    {ord.orderStatus}
+                    {formatDocStatus(ord.orderStatus, lang)}
                   </span>
                   {ord.isOverdue && <span className="badge badge-danger">{t.overdueBadge}</span>}
                 </div>
@@ -76,7 +78,12 @@ export function FinanceOrdersSubView({
 
               <div className="row-wrap">
                 {ord.sortId && <span className="badge badge-accent"><Ltr>{ord.sortId}</Ltr></span>}
-                {ord.partLocation && <span className="badge">📍 <Ltr>{ord.partLocation}</Ltr></span>}
+                {ord.partLocation && (
+                  <span className="badge">
+                    <MapPin size={13} />
+                    <Ltr>{ord.partLocation}</Ltr>
+                  </span>
+                )}
               </div>
 
               <div className="row-between text-muted">

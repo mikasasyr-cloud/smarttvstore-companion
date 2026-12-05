@@ -7,13 +7,11 @@ import { useI18n } from '../../i18n';
 
 function summarizePartsByKeyword(parts: ProductModel[], keywords: string[]): string {
   const matched = parts.filter((p) => {
-    const t = (p.type ?? '').toLowerCase();
-    return keywords.some((kw) => t.includes(kw));
+    const typeLower = (p.type ?? '').toLowerCase();
+    return keywords.some((kw) => typeLower.includes(kw));
   });
   if (matched.length === 0) return '—';
-  return matched
-    .map((p) => `${p.productId1} (${p.quantity})`)
-    .join(' , ');
+  return matched.map((p) => `${p.productId1} (${p.quantity})`).join(' , ');
 }
 
 export function TvCompareSubView({ db }: { db: Database }) {
@@ -39,32 +37,32 @@ export function TvCompareSubView({ db }: { db: Database }) {
   const rows: [string, string, string][] =
     detailA && detailB
       ? [
-          [t.brandLabel, detailA.tv.tvBrand ?? '—', detailB.tv.tvBrand ?? '—'],
-          [t.sizeLabel, detailA.tv.size ?? '—', detailB.tv.size ?? '—'],
-          [t.displayTypeLabel, detailA.tv.displayType ?? '—', detailB.tv.displayType ?? '—'],
-          [t.chassisLabel, detailA.tv.chassisModel ?? '—', detailB.tv.chassisModel ?? '—'],
-          [t.versionLabel, detailA.tv.versionNo ?? '—', detailB.tv.versionNo ?? '—'],
-          [t.panelCodeLabel, detailA.tv.panel ?? '—', detailB.tv.panel ?? '—'],
-          [t.mainboardLabel, detailA.tv.mainboard ?? '—', detailB.tv.mainboard ?? '—'],
-          [t.powerBoardLabel, detailA.tv.power ?? '—', detailB.tv.power ?? '—'],
-          [t.tConLabel, detailA.tv.tCon ?? '—', detailB.tv.tCon ?? '—'],
+          [t.brandLabel, detailA.tv.tvBrand?.trim() || '—', detailB.tv.tvBrand?.trim() || '—'],
+          [t.sizeLabel, detailA.tv.size?.trim() || '—', detailB.tv.size?.trim() || '—'],
+          [t.displayTypeLabel, detailA.tv.displayType?.trim() || '—', detailB.tv.displayType?.trim() || '—'],
+          [t.chassisLabel, detailA.tv.chassisModel?.trim() || '—', detailB.tv.chassisModel?.trim() || '—'],
+          [t.versionLabel, detailA.tv.versionNo?.trim() || '—', detailB.tv.versionNo?.trim() || '—'],
+          [t.panelCodeLabel, detailA.tv.panel?.trim() || '—', detailB.tv.panel?.trim() || '—'],
+          [t.mainboardLabel, detailA.tv.mainboard?.trim() || '—', detailB.tv.mainboard?.trim() || '—'],
+          [t.powerBoardLabel, detailA.tv.power?.trim() || '—', detailB.tv.power?.trim() || '—'],
+          [t.tConLabel, detailA.tv.tCon?.trim() || '—', detailB.tv.tCon?.trim() || '—'],
           [
-            'Control / Main (Stock)',
+            t.prefixControl,
             summarizePartsByKeyword(detailA.linkedParts, ['control', 'main']),
             summarizePartsByKeyword(detailB.linkedParts, ['control', 'main']),
           ],
           [
-            'Power (Stock)',
+            t.prefixPower,
             summarizePartsByKeyword(detailA.linkedParts, ['power']),
             summarizePartsByKeyword(detailB.linkedParts, ['power']),
           ],
           [
-            'T-CON (Stock)',
+            t.prefixTcon,
             summarizePartsByKeyword(detailA.linkedParts, ['t-con', 'tcon']),
             summarizePartsByKeyword(detailB.linkedParts, ['t-con', 'tcon']),
           ],
           [
-            'LED (Stock)',
+            t.prefixLed,
             summarizePartsByKeyword(detailA.linkedParts, ['led']),
             summarizePartsByKeyword(detailB.linkedParts, ['led']),
           ],
@@ -84,10 +82,10 @@ export function TvCompareSubView({ db }: { db: Database }) {
             placeholder={t.searchTvPlaceholder}
           />
           <select className="select" value={tvIdA} onChange={(e) => setTvIdA(e.target.value)}>
-            <option value="">— {t.selectTvA} —</option>
+            <option value="">{t.selectTvA}</option>
             {optionsA.map((tv) => (
               <option key={tv.tvId} value={tv.tvId}>
-                {[tv.tvId, tv.tvBrand, tv.primaryModel].filter(Boolean).join(' · ')}
+                {[tv.tvId, tv.tvBrand, tv.primaryModel || t.unnamedTvBadge].filter(Boolean).join(' · ')}
               </option>
             ))}
           </select>
@@ -103,10 +101,10 @@ export function TvCompareSubView({ db }: { db: Database }) {
             placeholder={t.searchTvPlaceholder}
           />
           <select className="select" value={tvIdB} onChange={(e) => setTvIdB(e.target.value)}>
-            <option value="">— {t.selectTvB} —</option>
+            <option value="">{t.selectTvB}</option>
             {optionsB.map((tv) => (
               <option key={tv.tvId} value={tv.tvId}>
-                {[tv.tvId, tv.tvBrand, tv.primaryModel].filter(Boolean).join(' · ')}
+                {[tv.tvId, tv.tvBrand, tv.primaryModel || t.unnamedTvBadge].filter(Boolean).join(' · ')}
               </option>
             ))}
           </select>

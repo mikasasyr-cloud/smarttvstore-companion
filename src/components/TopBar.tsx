@@ -1,77 +1,102 @@
-import { useRef } from 'react';
-import type { DbMetadata } from '../db/types';
+import { Lock, LogOut, Unlock, UserCheck } from 'lucide-react';
+import { useState } from 'react';
+import type { AuthSession, DbMetadata } from '../db/types';
 import { useI18n } from '../i18n';
-import { Ltr } from './Ltr';
+import { formatRelativeTime, formatUserRole } from '../i18n/labels';
 
 interface TopBarProps {
-  storeName: string;
+  screenTitle: string;
   metadata: DbMetadata;
-  isUnlocked: boolean;
+  session: AuthSession;
   onRequestUnlock: () => void;
   onLockNow: () => void;
-  onSelectDbFile: (file: File) => void;
+  onSignOut: () => void;
 }
 
 export function TopBar({
-  storeName,
+  screenTitle,
   metadata,
-  isUnlocked,
+  session,
   onRequestUnlock,
   onLockNow,
-  onSelectDbFile,
+  onSignOut,
 }: TopBarProps) {
   const { t } = useI18n();
-  const fileRef = useRef<HTMLInputElement | null>(null);
-  const importedLabel = metadata.importedAtIso.replace('T', ' ').slice(0, 16);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const isAdmin = session.role === 'Admin';
+  const relTime = formatRelativeTime(metadata.importedAtIso, t);
 
   return (
     <header className="top-bar">
-      <div className="top-bar-brand">
-        <img src="./icons/icon-192.png" alt="Logo" className="top-bar-logo" />
-        <div className="top-bar-title-wrap">
-          <h1 className="top-bar-title">{storeName}</h1>
-          <div className="top-bar-meta">
-            <Ltr>{importedLabel}</Ltr> ·{' '}
-            <span className={isUnlocked ? 'badge badge-success' : 'badge'}>
-              {isUnlocked ? `🔓 ${t.ownerView}` : `🔒 ${t.customerView}`}
-            </span>
-          </div>
+      <div className="top-bar-title-wrap">
+        <h1 className="top-bar-title">{screenTitle}</h1>
+        <div className="top-bar-meta">
+          <span>{t.lastUpdatedPrefix}: {relTime}</span>
+          <span>·</span>
+          <span>{formatUserRole(session.role, t)}</span>
         </div>
       </div>
 
       <div className="top-bar-actions">
-        {isUnlocked ? (
-          <button type="button" className="btn btn-sm btn-danger" onClick={onLockNow}>
-            🔒 {t.lockNow}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-sm"
-            aria-label={t.unlockOwner}
-            onClick={onRequestUnlock}
-          >
-            🔒
-          </button>
-        )}
-
-        <input
-          ref={fileRef}
-          type="file"
-          style={{ display: 'none' }}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) onSelectDbFile(file);
-          }}
-        />
         <button
           type="button"
-          className="btn btn-sm btn-primary"
-          onClick={() => fileRef.current?.click()}
+          className={`btn btn-sm ${
+            isAdmin && !session.isPrivacyLocked ? 'badge-success' : ''
+          }`}
+          aria-label={t.securitySettingsTitle}
+          onClick={() => setMenuOpen((v) => !v)}
         >
-          ↻ {t.updateDbBtn}
+          {isAdmin ? (
+            session.isPrivacyLocked ? <Lock size={17} /> : <Unlock size={17} />
+          ) : (
+            <UserCheck size={17} />
+          )}
         </button>
+
+        {menuOpen && (
+          <div className="header-menu" role="menu">
+            <div style={{ padding: '0.35rem 0.5rem' }}>
+              <div style={{ fontWeight: 700 }}>{session.userName}</div>
+              <div className="text-muted">
+                {formatUserRole(session.role, t)}
+                {isAdmin && ` · ${session.isPrivacyLocked ? t.customerView : t.ownerView}`}
+              </div>
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                style={{ justifyContent: 'flex-start' }}
+                onClick={() => {
+                  setMenuOpen(false);
+                  if (session.isPrivacyLocked) {
+                    onRequestUnlock();
+                  } else {
+                    onLockNow();
+                  }
+                }}
+              >
+                {session.isPrivacyLocked ? <Unlock size={15} /> : <Lock size={15} />}
+                <span>{session.isPrivacyLocked ? t.unlockOwner : t.lockNow}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              style={{ justifyContent: 'flex-start' }}
+              onClick={() => {
+                setMenuOpen(false);
+                onSignOut();
+              }}
+            >
+              <LogOut size={15} />
+              <span>{t.switchAccountBtn}</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

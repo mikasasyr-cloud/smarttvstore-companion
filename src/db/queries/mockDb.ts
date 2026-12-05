@@ -163,6 +163,16 @@ export function createMockSchema(db: Database): void {
       CurrencyCode TEXT NOT NULL,
       ExchangeRate TEXT NOT NULL
     );
+    CREATE TABLE AppUsers (
+      UserName TEXT PRIMARY KEY,
+      PasswordHash TEXT NOT NULL,
+      PasswordSalt TEXT NOT NULL,
+      UserRole TEXT NOT NULL,
+      CustomPermissions TEXT,
+      UserNote TEXT,
+      FailedAttempts INTEGER NOT NULL DEFAULT 0,
+      LockoutUntil TEXT
+    );
     CREATE TABLE AccountTransactions (
       TransId INTEGER PRIMARY KEY,
       PartyId INTEGER NOT NULL,

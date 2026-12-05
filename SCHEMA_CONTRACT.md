@@ -180,13 +180,18 @@
 | Column | SQLite Type | CLR Type | Nullability | MaxLen / Default | Notes |
 |---|---|---|---|---|---|
 | `UserName` | `TEXT` | `string` | `NOT NULL` (PK) | max `100` | — |
-| `PasswordHash` | `TEXT` | `string` | `NOT NULL` | max `512` | PBKDF2-SHA256 base64 |
-| `PasswordSalt` | `TEXT` | `string` | `NOT NULL` | max `512` | Salted base64 |
+| `PasswordHash` | `TEXT` | `string` | `NOT NULL` | max `512` | `PBKDF2-SHA256:<iterations>:<base64Hash>` (`100000` iter, `32`-byte hash) |
+| `PasswordSalt` | `TEXT` | `string` | `NOT NULL` | max `512` | Raw `32`-byte salt encoded as Base64 |
 | `UserRole` | `TEXT` | `string` | `NOT NULL` | max `50` | `"Admin"`, `"Operator"`, `"Viewer"` |
 | `CustomPermissions` | `TEXT` | `string?` | `NULL` | — | Permission overrides |
 | `UserNote` | `TEXT` | `string?` | `NULL` | max `500` | — |
 | `FailedAttempts` | `INTEGER` | `int` | `NOT NULL` | default `0` | Locks at `5` attempts |
 | `LockoutUntil` | `TEXT` | `DateTime?` | `NULL` | — | `>= 9000-01-01` = disabled |
+
+> **Desktop `Pbkdf2PasswordHasher` Contract:**
+> - **Hash Format:** `PBKDF2-SHA256:<iterations>:<base64Hash>` (default `100_000` iterations, `32`-byte derived key, `HashAlgorithmName.SHA256`).
+> - **Inputs:** `Encoding.UTF8.GetBytes(password)` + `Convert.FromBase64String(PasswordSalt)`, verified in fixed time against `Convert.FromBase64String(parts[2])`.
+> - **Companion Role Mapping:** `"Admin"` has full access (Cost prices, Finance, Quick Privacy PIN); `"Operator"` and `"Viewer"` can access Inventory, TVs & Panels, Guide, and Settings only (Cost & Finance hidden/restricted); disabled accounts (`LockoutUntil >= '9000-01-01'`) are blocked from login.
 
 #### 1.12 `AppSettings` (2 columns)
 - **PK:** `SettingKey`

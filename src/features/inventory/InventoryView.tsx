@@ -1,41 +1,52 @@
 import type { Database } from 'sql.js';
+import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
-import { formatMoney } from '../../db/decimal';
-import { searchParts, type StockFilterMode } from '../../db/queries/inventory';
+import { PullToRefreshBar } from '../../components/PullToRefreshBar';
+import { searchParts } from '../../db/queries/inventory';
 import { getInventoryPartTypes } from '../../db/queries/settings';
-import type { ProductModel } from '../../db/types';
+import type { InventorySortMode, ProductModel, StockFilterMode } from '../../db/types';
 import { useI18n } from '../../i18n';
+import { useIsWideLayout } from '../../utils/mediaQuery';
+import { FilterBottomSheet } from './FilterBottomSheet';
+import { InventoryRow } from './InventoryRow';
+import { PartDetailContent } from './PartDetailContent';
 import { PartDetailSheet } from './PartDetailSheet';
 
 const PAGE_SIZE = 50;
 
 interface InventoryViewProps {
   db: Database;
-  isUnlocked: boolean;
+  canViewCost: boolean;
   onCopy: (text: string) => void;
   onJumpToTv: (tvId: string) => void;
+  onSelectDbFile: (file: File) => void;
 }
 
 export function InventoryView({
   db,
-  isUnlocked,
+  canViewCost,
   onCopy,
   onJumpToTv,
+  onSelectDbFile,
 }: InventoryViewProps) {
   const { t } = useI18n();
+  const isWide = useIsWideLayout();
+
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState<StockFilterMode>('in_stock');
+  const [sortMode, setSortMode] = useState<InventorySortMode>('newest');
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput);
       setLimit(PAGE_SIZE);
-    }, 200);
+    }, 180);
     return () => clearTimeout(timer);
   }, [searchInput]);
 
@@ -47,185 +58,199 @@ export function InventoryView({
         search: debouncedSearch,
         typeFilter,
         stockFilter,
+        sortMode,
         limit,
         offset: 0,
       }),
-    [db, debouncedSearch, typeFilter, stockFilter, limit],
+    [db, debouncedSearch, typeFilter, stockFilter, sortMode, limit],
   );
 
+  const activeFilterCount =
+    (stockFilter !== 'all' ? 1 : 0) +
+    (typeFilter !== 'ALL' ? 1 : 0) +
+    (sortMode !== 'newest' ? 1 : 0);
+
+  const stockChipLabel: Record<StockFilterMode, string> = {
+    in_stock: t.stockInStock,
+    all: t.stockAll,
+    low: t.stockLow,
+    out: t.stockOut,
+    backstock: t.stockBackstock,
+  };
+
+  const sortLabelMap: Record<InventorySortMode, string> = {
+    newest: t.sortNewest,
+    code_asc: t.sortCodeAsc,
+    qty_desc: t.sortQtyDesc,
+    qty_asc: t.sortQtyAsc,
+  };
+
   return (
-    <div className="stack-md">
-      <div className="card stack-sm">
-        <input
-          type="search"
-          className="input"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder={t.searchPartsPlaceholder}
-        />
+    <PullToRefreshBar onSelectDbFile={onSelectDbFile}>
+      <div className="split-layout">
+        <div className="stack-md">
+          <div className="sticky-search-card stack-sm">
+            <div className="search-row">
+              <div className="search-input-wrap">
+                <span className="search-input-icon">
+                  <Search size={17} />
+                </span>
+                <input
+                  type="search"
+                  className="input search-input-padded"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={t.searchPartsPlaceholder}
+                />
+              </div>
 
-        <div className="segmented">
-          {(
-            [
-              { id: 'in_stock', label: t.stockInStock },
-              { id: 'all', label: t.stockAll },
-              { id: 'backstock', label: t.stockBackstock },
-            ] as { id: StockFilterMode; label: string }[]
-          ).map((mode) => (
+              <button
+                type="button"
+                className="btn filter-btn"
+                aria-label={t.filtersTitle}
+                onClick={() => setFilterOpen(true)}
+              >
+                <SlidersHorizontal size={17} />
+                {activeFilterCount > 0 && (
+                  <span className="filter-count-badge">
+                    <Ltr>{activeFilterCount}</Ltr>
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <div className="chip-scroll">
+              {stockFilter !== 'all' && (
+                <button
+                  type="button"
+                  className="chip active"
+                  onClick={() => {
+                    setStockFilter('all');
+                    setLimit(PAGE_SIZE);
+                  }}
+                >
+                  <span>{stockChipLabel[stockFilter]}</span>
+                  <X size={14} />
+                </button>
+              )}
+
+              <button
+                type="button"
+                className={`chip ${typeFilter === 'ALL' ? 'active' : ''}`}
+                onClick={() => {
+                  setTypeFilter('ALL');
+                  setLimit(PAGE_SIZE);
+                }}
+              >
+                {t.allTypes}
+              </button>
+
+              {partTypes.map((pt) => (
+                <button
+                  key={pt.typeName}
+                  type="button"
+                  className={`chip ${typeFilter === pt.typeName ? 'active' : ''}`}
+                  onClick={() => {
+                    setTypeFilter(pt.typeName);
+                    setLimit(PAGE_SIZE);
+                  }}
+                >
+                  <Ltr>{pt.typeName}</Ltr>
+                </button>
+              ))}
+            </div>
+
+            <div className="row-between text-muted" style={{ fontSize: '0.8rem' }}>
+              <span>
+                <Ltr>{totalCount.toLocaleString()}</Ltr> {t.resultsCount}
+              </span>
+              <span>
+                {t.sortOrderLabel}: {sortLabelMap[sortMode]} · {t.sortCompactMeta}
+              </span>
+            </div>
+          </div>
+
+          {items.length === 0 ? (
+            <div className="card text-muted">{t.noResults}</div>
+          ) : (
+            <div className="compact-list">
+              {items.map((part: ProductModel) => (
+                <InventoryRow
+                  key={part.productId1}
+                  part={part}
+                  selected={selectedPartId === part.productId1}
+                  onSelect={() => setSelectedPartId(part.productId1)}
+                />
+              ))}
+            </div>
+          )}
+
+          {items.length < totalCount && (
             <button
-              key={mode.id}
               type="button"
-              className={`segmented-btn ${stockFilter === mode.id ? 'active' : ''}`}
-              onClick={() => {
-                setStockFilter(mode.id);
-                setLimit(PAGE_SIZE);
-              }}
+              className="btn"
+              style={{ width: '100%' }}
+              onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
             >
-              {mode.label}
+              {t.loadMore} (<Ltr>{items.length} / {totalCount}</Ltr>)
             </button>
-          ))}
+          )}
         </div>
 
-        <div className="chip-scroll">
-          <button
-            type="button"
-            className={`chip ${typeFilter === 'ALL' ? 'active' : ''}`}
-            onClick={() => {
-              setTypeFilter('ALL');
-              setLimit(PAGE_SIZE);
-            }}
-          >
-            {t.allTypes}
-          </button>
-          {partTypes.map((pt) => (
-            <button
-              key={pt.typeName}
-              type="button"
-              className={`chip ${typeFilter === pt.typeName ? 'active' : ''}`}
-              onClick={() => {
-                setTypeFilter(pt.typeName);
-                setLimit(PAGE_SIZE);
-              }}
-            >
-              <Ltr>{pt.typeName}</Ltr>
-            </button>
-          ))}
-        </div>
-
-        <div className="text-muted">
-          {t.resultsCount}: <Ltr>{totalCount}</Ltr>
+        <div className="split-detail-pane">
+          <div className="card">
+            <PartDetailContent
+              db={db}
+              productId1={selectedPartId}
+              canViewCost={canViewCost}
+              showCloseButton={false}
+              onCopy={onCopy}
+              onSelectTv={onJumpToTv}
+            />
+          </div>
         </div>
       </div>
 
-      {items.length === 0 ? (
-        <div className="card text-muted">{t.noResults}</div>
-      ) : (
-        <div className="grid-2">
-          {items.map((part: ProductModel) => (
-            <div
-              key={part.productId1}
-              className="card card-interactive stack-sm"
-              onClick={() => setSelectedPartId(part.productId1)}
-            >
-              <div className="row-between">
-                <div style={{ minWidth: 0 }}>
-                  <div className="mono-code" style={{ fontSize: '1rem', wordBreak: 'break-word' }}>
-                    <Ltr>{part.productId1}</Ltr>
-                  </div>
-                  {part.productId2 && (
-                    <div className="text-muted mono-code">
-                      <Ltr>{part.productId2}</Ltr>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  aria-label={t.copyCode}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCopy(part.productId1);
-                  }}
-                >
-                  📋
-                </button>
-              </div>
-
-              <div className="row-wrap">
-                {part.sortId && (
-                  <span className="badge badge-accent">
-                    <Ltr>{part.sortId}</Ltr>
-                  </span>
-                )}
-                {part.location && (
-                  <span className="badge">
-                    📍 <Ltr>{part.location}</Ltr>
-                  </span>
-                )}
-                {part.type && (
-                  <span className="badge">
-                    <Ltr>{part.type}</Ltr>
-                  </span>
-                )}
-              </div>
-
-              {(part.specifications || part.ledLayout || part.portLayout) && (
-                <div className="text-muted" style={{ fontSize: '0.84rem' }}>
-                  <Ltr>{part.specifications || part.ledLayout || part.portLayout}</Ltr>
-                </div>
-              )}
-
-              <div className="row-between">
-                <div className="row-wrap">
-                  <span className={`badge ${part.quantity > 0 ? 'badge-success' : 'badge-danger'}`}>
-                    {t.storeQtyLabel}: <Ltr>{part.quantity}</Ltr>
-                  </span>
-                  {part.backstockQty > 0 && (
-                    <span className="badge badge-warning">
-                      {t.backstockLabel}: <Ltr>{part.backstockQty}</Ltr>
-                    </span>
-                  )}
-                </div>
-
-                <div className="row-wrap">
-                  <span className="badge badge-accent">
-                    <Ltr>${formatMoney(part.price)}</Ltr>
-                  </span>
-                  {isUnlocked && (
-                    <span className="badge badge-danger">
-                      {t.costLabel}: <Ltr>${formatMoney(part.cost)}</Ltr>
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+      {!isWide && (
+        <PartDetailSheet
+          db={db}
+          productId1={selectedPartId}
+          canViewCost={canViewCost}
+          onClose={() => setSelectedPartId(null)}
+          onCopy={onCopy}
+          onSelectTv={(tvId) => {
+            setSelectedPartId(null);
+            onJumpToTv(tvId);
+          }}
+        />
       )}
 
-      {items.length < totalCount && (
-        <button
-          type="button"
-          className="btn"
-          style={{ width: '100%' }}
-          onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-        >
-          {t.loadMore} (<Ltr>{items.length} / {totalCount}</Ltr>)
-        </button>
-      )}
-
-      <PartDetailSheet
-        db={db}
-        productId1={selectedPartId}
-        isUnlocked={isUnlocked}
-        onClose={() => setSelectedPartId(null)}
-        onCopy={onCopy}
-        onSelectTv={(tvId) => {
-          setSelectedPartId(null);
-          onJumpToTv(tvId);
+      <FilterBottomSheet
+        open={filterOpen}
+        partTypes={partTypes}
+        typeFilter={typeFilter}
+        stockFilter={stockFilter}
+        sortMode={sortMode}
+        onChangeType={(v) => {
+          setTypeFilter(v);
+          setLimit(PAGE_SIZE);
         }}
+        onChangeStock={(v) => {
+          setStockFilter(v);
+          setLimit(PAGE_SIZE);
+        }}
+        onChangeSort={(v) => {
+          setSortMode(v);
+          setLimit(PAGE_SIZE);
+        }}
+        onReset={() => {
+          setTypeFilter('ALL');
+          setStockFilter('in_stock');
+          setSortMode('newest');
+          setLimit(PAGE_SIZE);
+        }}
+        onClose={() => setFilterOpen(false)}
       />
-    </div>
+    </PullToRefreshBar>
   );
 }

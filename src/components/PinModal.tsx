@@ -1,59 +1,126 @@
-import { useEffect, useState } from 'react';
+import { Lock, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { verifyOwnerPin } from '../security/pinStore';
+import {
+  getPinLockoutState,
+  recordFailedPinAttempt,
+  resetPinLockout,
+  verifyOwnerPin,
+} from '../security/pinStore';
 
 interface PinModalProps {
   open: boolean;
   onClose: () => void;
   onUnlocked: () => void;
+  onSwitchToPasswordLogin: () => void;
 }
 
-export function PinModal({ open, onClose, onUnlocked }: PinModalProps) {
+export function PinModal({
+  open,
+  onClose,
+  onUnlocked,
+  onSwitchToPasswordLogin,
+}: PinModalProps) {
   const { t } = useI18n();
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const [digits, setDigits] = useState('');
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [keyboardOffset, setKeyboardOffset] = useState(0);
+  const [lockout, setLockout] = useState(() => getPinLockoutState());
 
   useEffect(() => {
     if (!open) {
       setDigits('');
       setError(false);
       setChecking(false);
+      setKeyboardOffset(0);
+      return;
     }
+
+    setLockout(getPinLockoutState());
+    const focusTimer = setTimeout(() => {
+      inputRef.current?.focus();
+    }, 60);
+
+    const vv = window.visualViewport;
+    const updateOffset = () => {
+      if (!vv) return;
+      const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+      setKeyboardOffset(offset);
+    };
+    updateOffset();
+    vv?.addEventListener('resize', updateOffset);
+    vv?.addEventListener('scroll', updateOffset);
+
+    return () => {
+      clearTimeout(focusTimer);
+      vv?.removeEventListener('resize', updateOffset);
+      vv?.removeEventListener('scroll', updateOffset);
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !lockout.isLockedOut) return;
+    const interval = setInterval(() => {
+      setLockout(getPinLockoutState());
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [open, lockout.isLockedOut]);
 
   if (!open) return null;
 
-  async function handleDigit(d: string) {
-    if (checking || digits.length >= 4) return;
-    const next = digits + d;
-    setDigits(next);
+  async function handlePinChange(rawValue: string) {
+    if (checking || lockout.isLockedOut) return;
+    const cleaned = rawValue.replace(/\D/g, '').slice(0, 4);
+    setDigits(cleaned);
     setError(false);
 
-    if (next.length === 4) {
+    if (cleaned.length === 4) {
       setChecking(true);
-      const ok = await verifyOwnerPin(next);
+      const ok = await verifyOwnerPin(cleaned);
       setChecking(false);
       if (ok) {
+        resetPinLockout();
         setDigits('');
         onUnlocked();
       } else {
+        const nextLock = recordFailedPinAttempt();
+        setLockout(nextLock);
         setError(true);
-        setTimeout(() => setDigits(''), 350);
+        setTimeout(() => {
+          setDigits('');
+          inputRef.current?.focus();
+        }, 320);
       }
     }
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      style={{ paddingBottom: `${keyboardOffset}px` }}
+      onClick={onClose}
+    >
       <div
         className={`modal-sheet stack-md ${error ? 'shake' : ''}`}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!lockout.isLockedOut) inputRef.current?.focus();
+        }}
       >
+        <div className="drag-handle" aria-hidden="true" />
+
         <div className="row-between">
-          <h2 className="text-primary-title">🔒 {t.pinModalTitle}</h2>
+          <h2 className="text-primary-title row-wrap" style={{ gap: '0.45rem' }}>
+            <Lock size={18} />
+            <span>{t.pinModalTitle}</span>
+          </h2>
           <button type="button" className="btn btn-sm" onClick={onClose}>
-            {t.pinCancel}
+            <X size={16} />
+            <span>{t.pinCancel}</span>
           </button>
         </div>
 
@@ -61,59 +128,57 @@ export function PinModal({ open, onClose, onUnlocked }: PinModalProps) {
           {t.pinModalHint}
         </p>
 
-        <div className="pin-dots" aria-label="PIN">
+        <div
+          className="pin-dots"
+          aria-label="PIN"
+          onClick={() => !lockout.isLockedOut && inputRef.current?.focus()}
+        >
           {[0, 1, 2, 3].map((i) => (
             <span key={i} className={`pin-dot ${i < digits.length ? 'filled' : ''}`} />
           ))}
         </div>
 
-        {error && (
-          <div className="badge badge-danger" style={{ alignSelf: 'center' }}>
-            {t.pinWrong}
+        <input
+          ref={inputRef}
+          type="tel"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="one-time-code"
+          maxLength={4}
+          disabled={lockout.isLockedOut}
+          value={digits}
+          onChange={(e) => void handlePinChange(e.target.value)}
+          aria-label={t.pinModalTitle}
+          style={{
+            position: 'absolute',
+            opacity: 0,
+            width: 1,
+            height: 1,
+            pointerEvents: 'none',
+          }}
+        />
+
+        {lockout.isLockedOut ? (
+          <div className="badge badge-danger" style={{ alignSelf: 'center', padding: '0.5rem 0.85rem' }}>
+            {t.pinLockoutCountdown}{' '}
+            <bdi dir="ltr">{lockout.remainingSeconds}s</bdi>
           </div>
+        ) : (
+          error && (
+            <div className="badge badge-danger" style={{ alignSelf: 'center' }}>
+              {t.pinWrong}
+            </div>
+          )
         )}
 
-        <div className="pin-pad-grid">
-          {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-            <button
-              key={d}
-              type="button"
-              className="pin-key"
-              onClick={() => void handleDigit(d)}
-            >
-              {d}
-            </button>
-          ))}
-          <button
-            type="button"
-            className="pin-key"
-            style={{ fontSize: '0.9rem' }}
-            onClick={() => {
-              setDigits('');
-              setError(false);
-            }}
-          >
-            {t.pinClear}
-          </button>
-          <button
-            type="button"
-            className="pin-key"
-            onClick={() => void handleDigit('0')}
-          >
-            0
-          </button>
-          <button
-            type="button"
-            className="pin-key"
-            aria-label="Backspace"
-            onClick={() => {
-              setDigits((prev) => prev.slice(0, -1));
-              setError(false);
-            }}
-          >
-            ⌫
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ alignSelf: 'center', borderStyle: 'dashed' }}
+          onClick={onSwitchToPasswordLogin}
+        >
+          {t.pinUsePasswordLink}
+        </button>
       </div>
     </div>
   );

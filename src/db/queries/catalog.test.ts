@@ -5,7 +5,7 @@ import {
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
 } from '../sqliteEngine';
-import { getPartDetail, searchParts } from './inventory';
+import { getPartDetail, getStockStatus, searchParts } from './inventory';
 import { createMockSchema, loadTestSqlJs, seedMockData } from './mockDb';
 import { getInventoryPartTypes, getMasterPrefixes } from './settings';
 import {
@@ -103,6 +103,32 @@ describe('SQLite catalog, TVs, and panels queries', () => {
     expect(panels.totalCount).toBe(1);
     const panDetail = getPanelDetail(db, 'CY-GK043HGEV1H');
     expect(panDetail?.matchingTvs.map((t) => t.tvId)).toEqual(['SAE-001']);
+
+    // Stock status thresholds & low/out filters
+    expect(getStockStatus(3)).toBe('in_stock');
+    expect(getStockStatus(2)).toBe('low');
+    expect(getStockStatus(1)).toBe('low');
+    expect(getStockStatus(0)).toBe('out');
+
+    const lowRes = searchParts(db, {
+      search: '',
+      typeFilter: 'ALL',
+      stockFilter: 'low',
+      sortMode: 'qty_desc',
+      limit: 50,
+      offset: 0,
+    });
+    expect(lowRes.totalCount).toBe(0);
+
+    const outRes = searchParts(db, {
+      search: '',
+      typeFilter: 'ALL',
+      stockFilter: 'out',
+      sortMode: 'code_asc',
+      limit: 50,
+      offset: 0,
+    });
+    expect(outRes.items.map((p) => p.productId1)).toEqual(['LGP32-13PL1']);
 
     db.close();
   });

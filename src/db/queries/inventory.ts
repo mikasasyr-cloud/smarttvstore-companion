@@ -2,19 +2,21 @@ import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder, parseDecimal } from '../decimal';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type {
+  InventorySortMode,
   PanelInfo,
   PartDetail,
   PartReservationInfo,
   ProductModel,
+  StockFilterMode,
+  StockStatusLevel,
   TvModel,
 } from '../types';
-
-export type StockFilterMode = 'in_stock' | 'all' | 'backstock';
 
 export interface InventorySearchParams {
   search: string;
   typeFilter: string;
   stockFilter: StockFilterMode;
+  sortMode?: InventorySortMode;
   limit: number;
   offset: number;
 }
@@ -22,6 +24,12 @@ export interface InventorySearchParams {
 export interface InventorySearchResult {
   items: ProductModel[];
   totalCount: number;
+}
+
+export function getStockStatus(quantity: number): StockStatusLevel {
+  if (quantity >= 3) return 'in_stock';
+  if (quantity >= 1) return 'low';
+  return 'out';
 }
 
 function mapProductRow(r: Record<string, unknown>): ProductModel {
@@ -88,6 +96,20 @@ export function mapPanelRow(r: Record<string, unknown>): PanelInfo {
   };
 }
 
+function getOrderBySql(sortMode: InventorySortMode): string {
+  switch (sortMode) {
+    case 'code_asc':
+      return 'COALESCE(p.SortId, p.ProductId1) ASC, p.ProductId1 ASC';
+    case 'qty_desc':
+      return 'p.Quantity DESC, p.ProductId1 ASC';
+    case 'qty_asc':
+      return 'p.Quantity ASC, p.ProductId1 ASC';
+    case 'newest':
+    default:
+      return 'p.rowid DESC';
+  }
+}
+
 export function searchParts(db: Database, params: InventorySearchParams): InventorySearchResult {
   const clauses: string[] = ['p.IsArchived = 0'];
   const args: (string | number | null)[] = [];
@@ -99,6 +121,10 @@ export function searchParts(db: Database, params: InventorySearchParams): Invent
 
   if (params.stockFilter === 'in_stock') {
     clauses.push('p.Quantity > 0');
+  } else if (params.stockFilter === 'low') {
+    clauses.push('p.Quantity BETWEEN 1 AND 2');
+  } else if (params.stockFilter === 'out') {
+    clauses.push('p.Quantity <= 0');
   } else if (params.stockFilter === 'backstock') {
     clauses.push('p.BackstockQty > 0');
   }
@@ -139,14 +165,13 @@ export function searchParts(db: Database, params: InventorySearchParams): Invent
     args,
   );
 
+  const orderBySql = getOrderBySql(params.sortMode ?? 'newest');
   const rows = queryAll<Record<string, unknown>>(
     db,
     `SELECT p.*
      FROM ProductModels p
      WHERE ${whereSql}
-     ORDER BY
-       CASE WHEN p.Quantity > 0 THEN 0 ELSE 1 END ASC,
-       COALESCE(p.SortId, p.ProductId1) ASC
+     ORDER BY ${orderBySql}
      LIMIT ? OFFSET ?`,
     [...args, params.limit, params.offset],
   );

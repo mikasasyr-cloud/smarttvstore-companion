@@ -1,21 +1,12 @@
-import type { Database } from 'sql.js';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LoginScreen } from './components/LoginScreen';
 import { NavShell, type NavTab } from './components/NavShell';
 import { PinModal } from './components/PinModal';
 import { TopBar } from './components/TopBar';
 import { WelcomeEmptyState } from './components/WelcomeEmptyState';
 import { getStoreSettingsProfile } from './db/queries/settings';
-import {
-  extractDbCounts,
-  InvalidDatabaseError,
-  openDatabaseFromBytes,
-} from './db/sqliteEngine';
-import {
-  clearDbFromIndexedDb,
-  loadDbFromIndexedDb,
-  saveDbToIndexedDb,
-} from './db/storage';
-import type { DbMetadata } from './db/types';
+import type { AuthSession } from './db/types';
+import { useCompanionDb } from './db/useCompanionDb';
 import { FinanceView } from './features/finance/FinanceView';
 import { GuideView } from './features/guide/GuideView';
 import { InventoryView } from './features/inventory/InventoryView';
@@ -23,16 +14,12 @@ import { SettingsView } from './features/settings/SettingsView';
 import { TvsPanelsView } from './features/tvs/TvsPanelsView';
 import { useI18n } from './i18n';
 import { getAutoLockOnBackground } from './security/pinStore';
+import { loadAuthSession, saveAuthSession } from './security/sessionStore';
 
 export function App() {
   const { t, lang } = useI18n();
-  const [db, setDb] = useState<Database | null>(null);
-  const [metadata, setMetadata] = useState<DbMetadata | null>(null);
-  const [loadingDb, setLoadingDb] = useState(true);
-  const [dbError, setDbError] = useState<string | null>(null);
-
+  const [session, setSession] = useState<AuthSession | null>(() => loadAuthSession());
   const [activeTab, setActiveTab] = useState<NavTab>('inventory');
-  const [isUnlocked, setIsUnlocked] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingTabAfterUnlock, setPendingTabAfterUnlock] = useState<NavTab | null>(null);
   const [jumpTvId, setJumpTvId] = useState<string | null>(null);
@@ -45,6 +32,11 @@ export function App() {
     }, 2000);
   }, []);
 
+  const { db, metadata, loadingDb, dbError, selectDbFile, clearDb } = useCompanionDb(
+    t.invalidDbFile,
+    showToast,
+  );
+
   const handleCopy = useCallback(
     (text: string) => {
       if (navigator.clipboard?.writeText) {
@@ -55,109 +47,34 @@ export function App() {
     [showToast, t.copySuccess],
   );
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const stored = await loadDbFromIndexedDb();
-        if (stored && active) {
-          const opened = await openDatabaseFromBytes(stored.bytes);
-          if (active) {
-            setDb(opened);
-            setMetadata(stored.metadata);
-          } else {
-            opened.close();
-          }
-        }
-      } catch {
-        // Ignore stale cached DB and fall back to import screen
-      } finally {
-        if (active) setLoadingDb(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
+  const updateSession = useCallback((next: AuthSession | null) => {
+    setSession(next);
+    saveAuthSession(next);
   }, []);
 
   useEffect(() => {
     function handleVisibility() {
-      if (document.visibilityState === 'hidden' && getAutoLockOnBackground()) {
-        setIsUnlocked(false);
+      if (
+        document.visibilityState === 'hidden' &&
+        getAutoLockOnBackground() &&
+        session?.role === 'Admin' &&
+        !session.isPrivacyLocked
+      ) {
+        updateSession({ ...session, isPrivacyLocked: true });
       }
     }
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+  }, [session, updateSession]);
 
-  const handleSelectDbFile = useCallback(
-    async (file: File) => {
-      setLoadingDb(true);
-      setDbError(null);
-      try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        const opened = await openDatabaseFromBytes(bytes);
-        const counts = extractDbCounts(opened);
-        const nextMeta: DbMetadata = {
-          fileName: file.name,
-          fileSizeBytes: bytes.byteLength,
-          importedAtIso: new Date().toISOString(),
-          ...counts,
-        };
-        await saveDbToIndexedDb({ bytes, metadata: nextMeta });
-        setDb((prev) => {
-          prev?.close();
-          return opened;
-        });
-        setMetadata(nextMeta);
-      } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        const msg =
-          err instanceof InvalidDatabaseError
-            ? err.message
-            : `${t.invalidDbFile} (${detail})`;
-        setDbError(msg);
-        showToast(msg);
-      } finally {
-        setLoadingDb(false);
-      }
-    },
-    [showToast, t.invalidDbFile],
-  );
-
-  const handleClearDb = useCallback(async () => {
-    await clearDbFromIndexedDb();
-    setDb((prev) => {
-      prev?.close();
-      return null;
-    });
-    setMetadata(null);
-    setIsUnlocked(false);
-    setActiveTab('inventory');
-  }, []);
-
-  const profile = useMemo(
-    () => (db ? getStoreSettingsProfile(db) : null),
-    [db],
-  );
-
-  function handleChangeTab(next: NavTab) {
-    if (next === 'finance' && !isUnlocked) {
-      setActiveTab('finance');
-      setPendingTabAfterUnlock('finance');
-      setPinModalOpen(true);
-      return;
-    }
-    setActiveTab(next);
-  }
+  const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db]);
 
   if (!db || !metadata || !profile) {
     return (
       <WelcomeEmptyState
         loading={loadingDb}
         errorMessage={dbError}
-        onSelectFile={(file) => void handleSelectDbFile(file)}
+        onSelectFile={(file) => void selectDbFile(file)}
       />
     );
   }
@@ -167,67 +84,121 @@ export function App() {
       ? profile.storeNameAr || profile.storeName
       : profile.storeNameEn || profile.storeName;
 
+  if (!session) {
+    return (
+      <LoginScreen
+        db={db}
+        storeName={displayStoreName}
+        onLoginSuccess={(user) => {
+          updateSession({
+            userName: user.userName,
+            role: user.userRole,
+            isPrivacyLocked: user.userRole !== 'Admin',
+          });
+          setActiveTab('inventory');
+        }}
+        onSelectDbFile={(file) => void selectDbFile(file)}
+      />
+    );
+  }
+
+  const isAdmin = session.role === 'Admin';
+  const canViewCost = isAdmin && !session.isPrivacyLocked;
+  const effectiveTab: NavTab = !isAdmin && activeTab === 'finance' ? 'inventory' : activeTab;
+
+  const screenTitles: Record<NavTab, string> = {
+    inventory: t.navInventory,
+    tvs: t.navTvsPanels,
+    finance: t.navFinance,
+    guide: t.navGuide,
+    settings: t.navSettings,
+  };
+
+  function handleChangeTab(next: NavTab) {
+    if (next === 'finance' && !isAdmin) return;
+    if (next === 'finance' && session?.isPrivacyLocked) {
+      setActiveTab('finance');
+      setPendingTabAfterUnlock('finance');
+      setPinModalOpen(true);
+      return;
+    }
+    setActiveTab(next);
+  }
+
   return (
     <div className="app-shell">
       <TopBar
-        storeName={displayStoreName}
+        screenTitle={screenTitles[effectiveTab]}
         metadata={metadata}
-        isUnlocked={isUnlocked}
+        session={session}
         onRequestUnlock={() => setPinModalOpen(true)}
-        onLockNow={() => setIsUnlocked(false)}
-        onSelectDbFile={(file) => void handleSelectDbFile(file)}
+        onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
+        onSignOut={() => updateSession(null)}
       />
 
       <div className="workspace-layout">
         <NavShell
-          activeTab={activeTab}
+          activeTab={effectiveTab}
           onChangeTab={handleChangeTab}
-          isUnlocked={isUnlocked}
+          session={session}
+          storeName={displayStoreName}
         />
 
         <main className="main-content">
-          {activeTab === 'inventory' && (
+          {effectiveTab === 'inventory' && (
             <InventoryView
               db={db}
-              isUnlocked={isUnlocked}
+              canViewCost={canViewCost}
               onCopy={handleCopy}
               onJumpToTv={(tvId) => {
                 setJumpTvId(tvId);
                 setActiveTab('tvs');
               }}
+              onSelectDbFile={(file) => void selectDbFile(file)}
             />
           )}
 
-          {activeTab === 'tvs' && (
+          {effectiveTab === 'tvs' && (
             <TvsPanelsView
               db={db}
-              isUnlocked={isUnlocked}
+              canViewCost={canViewCost}
               initialTvId={jumpTvId}
               onClearInitialTv={() => setJumpTvId(null)}
               onCopy={handleCopy}
+              onSelectDbFile={(file) => void selectDbFile(file)}
             />
           )}
 
-          {activeTab === 'finance' && (
+          {effectiveTab === 'finance' && (
             <FinanceView
               db={db}
-              isUnlocked={isUnlocked}
+              isAdmin={isAdmin}
+              isPrivacyLocked={session.isPrivacyLocked}
               ordersExpiryDays={profile.ordersExpiryDays}
               onRequestUnlock={() => setPinModalOpen(true)}
+              onSelectDbFile={(file) => void selectDbFile(file)}
             />
           )}
 
-          {activeTab === 'guide' && <GuideView db={db} />}
+          {effectiveTab === 'guide' && (
+            <GuideView db={db} onSelectDbFile={(file) => void selectDbFile(file)} />
+          )}
 
-          {activeTab === 'settings' && (
+          {effectiveTab === 'settings' && (
             <SettingsView
               metadata={metadata}
               profile={profile}
-              isUnlocked={isUnlocked}
+              session={session}
               onRequestUnlock={() => setPinModalOpen(true)}
-              onLockNow={() => setIsUnlocked(false)}
-              onSelectDbFile={(file) => void handleSelectDbFile(file)}
-              onClearDb={() => void handleClearDb()}
+              onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
+              onSignOut={() => updateSession(null)}
+              onSelectDbFile={(file) => void selectDbFile(file)}
+              onClearDb={() => {
+                void clearDb().then(() => {
+                  updateSession(null);
+                  setActiveTab('inventory');
+                });
+              }}
             />
           )}
         </main>
@@ -240,12 +211,17 @@ export function App() {
           setPendingTabAfterUnlock(null);
         }}
         onUnlocked={() => {
-          setIsUnlocked(true);
+          updateSession({ ...session, isPrivacyLocked: false });
           setPinModalOpen(false);
           if (pendingTabAfterUnlock) {
             setActiveTab(pendingTabAfterUnlock);
             setPendingTabAfterUnlock(null);
           }
+        }}
+        onSwitchToPasswordLogin={() => {
+          setPinModalOpen(false);
+          setPendingTabAfterUnlock(null);
+          updateSession(null);
         }}
       />
 

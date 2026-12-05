@@ -6,6 +6,7 @@ import { I18nProvider } from './i18n';
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
+import './styles/inventory.css';
 
 registerSW({ immediate: true });
 

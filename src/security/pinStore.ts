@@ -2,6 +2,14 @@ import { DEFAULT_OWNER_PIN_HASH, hashSaltedPin } from './sha256';
 
 const CUSTOM_PIN_HASH_KEY = 'stvs_owner_pin_hash_v1';
 const AUTO_LOCK_KEY = 'stvs_auto_lock_v1';
+const PIN_LOCKOUT_KEY = 'stvs_pin_lockout_v1';
+
+export interface PinLockoutState {
+  failedAttempts: number;
+  lockedUntilMs: number;
+  isLockedOut: boolean;
+  remainingSeconds: number;
+}
 
 function getStorage(): Storage | null {
   try {
@@ -16,14 +24,12 @@ export function isValidPinFormat(pin: string): boolean {
 }
 
 export function getActivePinHash(): string {
-  const storage = getStorage();
-  const custom = storage?.getItem(CUSTOM_PIN_HASH_KEY);
+  const custom = getStorage()?.getItem(CUSTOM_PIN_HASH_KEY);
   return custom && /^[a-f0-9]{64}$/i.test(custom) ? custom.toLowerCase() : DEFAULT_OWNER_PIN_HASH;
 }
 
 export function hasCustomPin(): boolean {
-  const storage = getStorage();
-  const custom = storage?.getItem(CUSTOM_PIN_HASH_KEY);
+  const custom = getStorage()?.getItem(CUSTOM_PIN_HASH_KEY);
   return Boolean(custom && /^[a-f0-9]{64}$/i.test(custom));
 }
 
@@ -52,4 +58,48 @@ export function getAutoLockOnBackground(): boolean {
 
 export function setAutoLockOnBackground(enabled: boolean): void {
   getStorage()?.setItem(AUTO_LOCK_KEY, enabled ? 'true' : 'false');
+}
+
+function readRawLockout(): { failedAttempts: number; lockedUntilMs: number } {
+  const raw = getStorage()?.getItem(PIN_LOCKOUT_KEY);
+  if (!raw) return { failedAttempts: 0, lockedUntilMs: 0 };
+  try {
+    const parsed = JSON.parse(raw) as { failedAttempts?: number; lockedUntilMs?: number };
+    return {
+      failedAttempts: Number(parsed.failedAttempts ?? 0),
+      lockedUntilMs: Number(parsed.lockedUntilMs ?? 0),
+    };
+  } catch {
+    return { failedAttempts: 0, lockedUntilMs: 0 };
+  }
+}
+
+export function getPinLockoutState(nowMs = Date.now()): PinLockoutState {
+  const { failedAttempts, lockedUntilMs } = readRawLockout();
+  const diffMs = lockedUntilMs - nowMs;
+  const isLockedOut = diffMs > 0;
+  const remainingSeconds = isLockedOut ? Math.ceil(diffMs / 1000) : 0;
+  return { failedAttempts, lockedUntilMs, isLockedOut, remainingSeconds };
+}
+
+export function recordFailedPinAttempt(nowMs = Date.now()): PinLockoutState {
+  const prev = readRawLockout();
+  const failedAttempts = prev.failedAttempts + 1;
+  let durationMs = 0;
+
+  if (failedAttempts >= 10) {
+    durationMs = 15 * 60 * 1000;
+  } else if (failedAttempts === 8) {
+    durationMs = 5 * 60 * 1000;
+  } else if (failedAttempts === 5) {
+    durationMs = 30 * 1000;
+  }
+
+  const lockedUntilMs = durationMs > 0 ? nowMs + durationMs : prev.lockedUntilMs;
+  getStorage()?.setItem(PIN_LOCKOUT_KEY, JSON.stringify({ failedAttempts, lockedUntilMs }));
+  return getPinLockoutState(nowMs);
+}
+
+export function resetPinLockout(): void {
+  getStorage()?.removeItem(PIN_LOCKOUT_KEY);
 }
