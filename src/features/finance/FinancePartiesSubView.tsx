@@ -34,6 +34,7 @@ export function FinancePartiesSubView({ db }: { db: Database }) {
             </span>
             <input
               type="search"
+              dir="auto"
               className="input search-input-padded"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

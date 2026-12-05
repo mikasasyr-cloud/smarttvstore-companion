@@ -165,10 +165,25 @@ export function TvDetailContent({
                     </div>
                     <div className="compact-row-line2">
                       <Ltr>{part.sortId?.trim() || '—'}</Ltr> · {t.locationLabel}{' '}
-                      <Ltr>{part.location?.trim() || '—'}</Ltr> ·{' '}
-                      <Ltr>${formatMoney(part.price)}</Ltr>
-                      {canViewCost ? ` (${t.costLabel}: $${formatMoney(part.cost)})` : ''}
+                      <Ltr>{part.location?.trim() || '—'}</Ltr>
                     </div>
+                    {(part.price > 0 || (canViewCost && part.cost > 0)) && (
+                      <div
+                        className="row-wrap"
+                        style={{ gap: '0.6rem', fontSize: '0.78rem', marginTop: '0.15rem' }}
+                      >
+                        {part.price > 0 && (
+                          <span style={{ whiteSpace: 'nowrap', color: 'var(--accent)', fontWeight: 700 }}>
+                            {t.priceLabel}: <Ltr>${formatMoney(part.price)}</Ltr>
+                          </span>
+                        )}
+                        {canViewCost && part.cost > 0 && (
+                          <span style={{ whiteSpace: 'nowrap', color: 'var(--danger-text)', fontWeight: 700 }}>
+                            {t.costLabel}: <Ltr>${formatMoney(part.cost)}</Ltr>
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="row-wrap" style={{ gap: '0.35rem' }}>
                     <span className={`qty-num ${qtyClass}`} style={{ fontSize: '1.1rem' }}>

@@ -54,8 +54,8 @@ export interface Translations {
   applyFiltersBtn: string;
   resetFiltersBtn: string;
   sortOrderLabel: string;
+  sortSortIdAsc: string;
   sortNewest: string;
-  sortCodeAsc: string;
   sortQtyDesc: string;
   sortQtyAsc: string;
   sortCompactMeta: string;

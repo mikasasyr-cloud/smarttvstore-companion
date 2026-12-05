@@ -6,7 +6,7 @@ export interface InventorySearchGate {
   debouncedSearch: string;
   typeFilter: string;
   stockFilter: StockFilterMode;
-  sortMode: InventorySortMode;
+  sortMode?: InventorySortMode;
   showAllOverride: boolean;
 }
 
@@ -14,8 +14,13 @@ export function shouldShowInventoryResults(gate: InventorySearchGate): boolean {
   if (gate.showAllOverride) return true;
   if (gate.debouncedSearch.trim().length > 0) return true;
   if (gate.typeFilter !== 'ALL') return true;
-  if (gate.stockFilter !== 'in_stock') return true;
-  if (gate.sortMode !== 'newest') return true;
+  if (
+    gate.stockFilter === 'low' ||
+    gate.stockFilter === 'out' ||
+    gate.stockFilter === 'backstock'
+  ) {
+    return true;
+  }
   return false;
 }
 

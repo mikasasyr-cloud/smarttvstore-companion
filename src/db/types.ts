@@ -245,7 +245,7 @@ export interface AuthSession {
 
 export type StockStatusLevel = 'in_stock' | 'low' | 'out';
 export type StockFilterMode = 'in_stock' | 'all' | 'low' | 'out' | 'backstock';
-export type InventorySortMode = 'newest' | 'code_asc' | 'qty_desc' | 'qty_asc';
+export type InventorySortMode = 'sortIdAsc' | 'newest' | 'qty_desc' | 'qty_asc';
 
 export interface CustomerOrderRow {
   orderId: number;

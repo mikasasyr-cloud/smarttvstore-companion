@@ -58,6 +58,11 @@ export function TvsPanelsView({
   }, [initialTvId, onClearInitialTv]);
 
   useEffect(() => {
+    if (!searchInput.trim()) {
+      setDebouncedSearch('');
+      setLimit(PAGE_SIZE);
+      return;
+    }
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput);
       setLimit(PAGE_SIZE);
@@ -128,12 +133,16 @@ export function TvsPanelsView({
             </span>
             <input
               type="search"
+              dir="auto"
               className="input search-input-padded"
               value={searchInput}
               onChange={(e) => {
                 const nextVal = e.target.value;
                 setSearchInput(nextVal);
-                if (!nextVal.trim()) setShowAllOverride(false);
+                if (!nextVal.trim()) {
+                  setDebouncedSearch('');
+                  setShowAllOverride(false);
+                }
               }}
               placeholder={subTab === 'models' ? t.searchTvPlaceholder : t.searchPanelPlaceholder}
             />

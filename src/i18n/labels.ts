@@ -117,6 +117,32 @@ const PART_TYPE_COLORS: Record<string, string> = {
   plasma: '#db2777',
 };
 
+const GUIDE_TYPE_AR: Record<string, string> = {
+  general: 'عام',
+  control: 'كونترول',
+  main: 'كونترول',
+  mainboard: 'كونترول',
+  power: 'بور',
+  't-con': 'تيكون',
+  tcon: 'تيكون',
+  led: 'ليد',
+  plasma: 'بلازما',
+  inverter: 'إنفرتر',
+  panel: 'شاشة',
+  tv: 'تلفاز',
+};
+
+export function formatGuidePartType(partType: string, lang: Lang): string {
+  const clean = partType.trim();
+  if (!clean || lang !== 'ar') return clean;
+  const key = clean.toLowerCase();
+  if (GUIDE_TYPE_AR[key]) return GUIDE_TYPE_AR[key];
+  for (const [k, arLabel] of Object.entries(GUIDE_TYPE_AR)) {
+    if (key.includes(k)) return arLabel;
+  }
+  return clean;
+}
+
 export function getPartTypeColor(typeName: string | null): string {
   const norm = (typeName ?? '').trim().toLowerCase();
   for (const [k, color] of Object.entries(PART_TYPE_COLORS)) {

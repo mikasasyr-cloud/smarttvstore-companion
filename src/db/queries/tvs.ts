@@ -2,7 +2,7 @@ import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder } from '../decimal';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type { PanelDetail, PanelInfo, ProductModel, TvDetail, TvModel } from '../types';
-import { mapPanelRow, mapProductRow, mapTvRow } from './inventory';
+import { mapPanelRow, mapProductRow, mapTvRow } from './mappers';
 
 const NON_BLANK_TV_SQL = `(
   TRIM(COALESCE(TvBrand, '')) NOT IN ('', '-', 'N/A')

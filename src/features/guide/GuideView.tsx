@@ -10,6 +10,7 @@ import {
 } from '../../db/queries/settings';
 import type { ShopGuideCategoryKey } from '../../db/types';
 import { useI18n } from '../../i18n';
+import { formatGuidePartType } from '../../i18n/labels';
 
 type GuideTab = 'rules' | 'prefixes';
 type PrefixFilter =
@@ -142,6 +143,7 @@ export function GuideView({
             </span>
             <input
               type="search"
+              dir="auto"
               className="input search-input-padded"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -193,7 +195,7 @@ export function GuideView({
                         {rule.relatedPartType && (
                           <div style={{ marginBottom: '0.25rem' }}>
                             <span className="badge badge-accent">
-                              <Ltr>{rule.relatedPartType}</Ltr>
+                              {formatGuidePartType(rule.relatedPartType, lang)}
                             </span>
                           </div>
                         )}

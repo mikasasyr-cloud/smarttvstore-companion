@@ -39,13 +39,18 @@ export function InventoryView({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState<StockFilterMode>('in_stock');
-  const [sortMode, setSortMode] = useState<InventorySortMode>('newest');
+  const [sortMode, setSortMode] = useState<InventorySortMode>('sortIdAsc');
   const [showAllOverride, setShowAllOverride] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!searchInput.trim()) {
+      setDebouncedSearch('');
+      setLimit(PAGE_SIZE);
+      return;
+    }
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput);
       setLimit(PAGE_SIZE);
@@ -82,7 +87,7 @@ export function InventoryView({
   const activeFilterCount =
     (stockFilter !== 'all' ? 1 : 0) +
     (typeFilter !== 'ALL' ? 1 : 0) +
-    (sortMode !== 'newest' ? 1 : 0);
+    (sortMode !== 'sortIdAsc' ? 1 : 0);
 
   const stockChipLabel: Record<StockFilterMode, string> = {
     in_stock: t.stockInStock,
@@ -93,8 +98,8 @@ export function InventoryView({
   };
 
   const sortLabelMap: Record<InventorySortMode, string> = {
+    sortIdAsc: t.sortSortIdAsc,
     newest: t.sortNewest,
-    code_asc: t.sortCodeAsc,
     qty_desc: t.sortQtyDesc,
     qty_asc: t.sortQtyAsc,
   };
@@ -111,12 +116,16 @@ export function InventoryView({
                 </span>
                 <input
                   type="search"
+                  dir="auto"
                   className="input search-input-padded"
                   value={searchInput}
                   onChange={(e) => {
                     const nextVal = e.target.value;
                     setSearchInput(nextVal);
-                    if (!nextVal.trim()) setShowAllOverride(false);
+                    if (!nextVal.trim()) {
+                      setDebouncedSearch('');
+                      setShowAllOverride(false);
+                    }
                   }}
                   placeholder={t.searchPartsPlaceholder}
                 />
@@ -279,7 +288,7 @@ export function InventoryView({
         onReset={() => {
           setTypeFilter('ALL');
           setStockFilter('in_stock');
-          setSortMode('newest');
+          setSortMode('sortIdAsc');
           setShowAllOverride(false);
           setLimit(PAGE_SIZE);
         }}

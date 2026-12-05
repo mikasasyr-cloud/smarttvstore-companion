@@ -76,6 +76,7 @@ export function TvCompareSubView({ db }: { db: Database }) {
           <label className="text-muted">{t.selectTvA}</label>
           <input
             type="search"
+            dir="auto"
             className="input"
             value={filterA}
             onChange={(e) => setFilterA(e.target.value)}
@@ -95,6 +96,7 @@ export function TvCompareSubView({ db }: { db: Database }) {
           <label className="text-muted">{t.selectTvB}</label>
           <input
             type="search"
+            dir="auto"
             className="input"
             value={filterB}
             onChange={(e) => setFilterB(e.target.value)}

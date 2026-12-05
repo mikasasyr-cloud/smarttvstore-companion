@@ -40,8 +40,8 @@ export function FilterBottomSheet({
   ];
 
   const sortOptions: { id: InventorySortMode; label: string }[] = [
+    { id: 'sortIdAsc', label: t.sortSortIdAsc },
     { id: 'newest', label: t.sortNewest },
-    { id: 'code_asc', label: t.sortCodeAsc },
     { id: 'qty_desc', label: t.sortQtyDesc },
     { id: 'qty_asc', label: t.sortQtyAsc },
   ];

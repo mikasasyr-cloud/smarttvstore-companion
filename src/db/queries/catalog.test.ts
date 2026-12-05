@@ -10,7 +10,7 @@ import {
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
 } from '../sqliteEngine';
-import { getPartDetail, getStockStatus, searchParts } from './inventory';
+import { compareSortIdNatural, getPartDetail, getStockStatus, searchParts } from './inventory';
 import { createMockSchema, loadTestSqlJs, seedMockData } from './mockDb';
 import { getInventoryPartTypes, getMasterPrefixes } from './settings';
 import {
@@ -129,19 +129,33 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       search: '',
       typeFilter: 'ALL',
       stockFilter: 'out',
-      sortMode: 'code_asc',
+      sortMode: 'sortIdAsc',
       limit: 50,
       offset: 0,
     });
     expect(outRes.items.map((p) => p.productId1)).toEqual(['LGP32-13PL1']);
 
-    // Search-First empty state policy
+    // Natural Sort ID ordering (Q01E-001 < Q01E-02 < Q01E-38, A01-02 < A01-10, empty last)
+    const unsorted = ['Q01E-38', 'Q01E-02', '', 'Q01E-001', 'A01-10', 'A01-02'];
+    const sorted = [...unsorted].sort((a, b) => compareSortIdNatural(a, b, a, b));
+    expect(sorted).toEqual(['A01-02', 'A01-10', 'Q01E-001', 'Q01E-02', 'Q01E-38', '']);
+
+    // Search-First strictness: empty search with stockFilter 'in_stock' OR 'all' stays empty unless showAllOverride
     expect(
       shouldShowInventoryResults({
         debouncedSearch: '',
         typeFilter: 'ALL',
         stockFilter: 'in_stock',
-        sortMode: 'newest',
+        sortMode: 'sortIdAsc',
+        showAllOverride: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowInventoryResults({
+        debouncedSearch: '',
+        typeFilter: 'ALL',
+        stockFilter: 'all',
+        sortMode: 'sortIdAsc',
         showAllOverride: false,
       }),
     ).toBe(false);
@@ -149,8 +163,8 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       shouldShowInventoryResults({
         debouncedSearch: 'B',
         typeFilter: 'ALL',
-        stockFilter: 'in_stock',
-        sortMode: 'newest',
+        stockFilter: 'all',
+        sortMode: 'sortIdAsc',
         showAllOverride: false,
       }),
     ).toBe(true);
@@ -159,7 +173,7 @@ describe('SQLite catalog, TVs, and panels queries', () => {
         debouncedSearch: '',
         typeFilter: 'Control',
         stockFilter: 'in_stock',
-        sortMode: 'newest',
+        sortMode: 'sortIdAsc',
         showAllOverride: false,
       }),
     ).toBe(true);
@@ -168,7 +182,7 @@ describe('SQLite catalog, TVs, and panels queries', () => {
         debouncedSearch: '',
         typeFilter: 'ALL',
         stockFilter: 'low',
-        sortMode: 'newest',
+        sortMode: 'sortIdAsc',
         showAllOverride: false,
       }),
     ).toBe(true);

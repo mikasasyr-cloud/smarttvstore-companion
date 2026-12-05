@@ -1,5 +1,5 @@
 import type { Database } from 'sql.js';
-import { isBlankOrPlaceholder, parseDecimal } from '../decimal';
+import { isBlankOrPlaceholder } from '../decimal';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type {
   InventorySortMode,
@@ -9,8 +9,8 @@ import type {
   ProductModel,
   StockFilterMode,
   StockStatusLevel,
-  TvModel,
 } from '../types';
+import { mapPanelRow, mapProductRow, mapTvRow } from './mappers';
 
 export interface InventorySearchParams {
   search: string;
@@ -32,81 +32,39 @@ export function getStockStatus(quantity: number): StockStatusLevel {
   return 'out';
 }
 
-function mapProductRow(r: Record<string, unknown>): ProductModel {
-  return {
-    productId1: String(r.ProductId1 ?? ''),
-    sortId: r.SortId ? String(r.SortId) : null,
-    location: r.Location ? String(r.Location) : null,
-    productId2: r.ProductId2 ? String(r.ProductId2) : null,
-    type: r.Type ? String(r.Type) : null,
-    quantity: Number(r.Quantity ?? 0),
-    unit: r.Unit ? String(r.Unit) : null,
-    picture: r.Picture ? String(r.Picture) : null,
-    specifications: r.Specifications ? String(r.Specifications) : null,
-    portLayout: r.PortLayout ? String(r.PortLayout) : null,
-    ledLayout: r.LedLayout ? String(r.LedLayout) : null,
-    cost: parseDecimal(r.Cost, 0),
-    price: parseDecimal(r.Price, 0),
-    note: r.Note ? String(r.Note) : null,
-    backstockQty: Number(r.BackstockQty ?? 0),
-    backstockNote: r.BackstockNote ? String(r.BackstockNote) : null,
-    forSearch: r.ForSearch ? String(r.ForSearch) : null,
-  };
-}
+const NATURAL_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
 
-export function resolvePrimaryTvModel(tvModelName: string | null, model: string | null): string {
-  if (!isBlankOrPlaceholder(tvModelName)) return tvModelName!.trim();
-  if (!isBlankOrPlaceholder(model)) return model!.trim();
-  return '';
-}
-
-export function mapTvRow(r: Record<string, unknown>): TvModel {
-  const tvModelName = r.TvModelName ? String(r.TvModelName) : null;
-  const model = r.Model ? String(r.Model) : null;
-  return {
-    tvId: String(r.TvId ?? ''),
-    tvBrand: r.TvBrand ? String(r.TvBrand) : null,
-    displayType: r.DisplayType ? String(r.DisplayType) : null,
-    tvModelName,
-    size: r.Size ? String(r.Size) : null,
-    model,
-    primaryModel: resolvePrimaryTvModel(tvModelName, model),
-    chassisModel: r.ChassisModel ? String(r.ChassisModel) : null,
-    versionNo: r.VersionNo ? String(r.VersionNo) : null,
-    panel: r.Panel ? String(r.Panel) : null,
-    mainboard: r.Mainboard ? String(r.Mainboard) : null,
-    power: r.Power ? String(r.Power) : null,
-    tCon: r.TCon ? String(r.TCon) : null,
-  };
-}
-
-export function mapPanelRow(r: Record<string, unknown>): PanelInfo {
-  return {
-    panelId1: String(r.PanelId1 ?? ''),
-    brand: r.Brand ? String(r.Brand) : null,
-    size: r.Size ? String(r.Size) : null,
-    panelId2: r.PanelId2 ? String(r.PanelId2) : null,
-    stickerId: r.StickerId ? String(r.StickerId) : null,
-    resolution: r.Resolution ? String(r.Resolution) : null,
-    connectorType: r.ConnectorType ? String(r.ConnectorType) : null,
-    signalInterface: r.SignalInterface ? String(r.SignalInterface) : null,
-    mainCof: r.MainCof ? String(r.MainCof) : null,
-    numOfMc: r.NumOfMc !== null && r.NumOfMc !== undefined ? Number(r.NumOfMc) : null,
-    secondCof: r.SecondCof ? String(r.SecondCof) : null,
-  };
+export function compareSortIdNatural(
+  aSortId: string | null | undefined,
+  bSortId: string | null | undefined,
+  aFallback = '',
+  bFallback = '',
+): number {
+  const aClean = (aSortId ?? '').trim();
+  const bClean = (bSortId ?? '').trim();
+  if (!aClean && !bClean) {
+    return NATURAL_COLLATOR.compare(aFallback, bFallback);
+  }
+  if (!aClean) return 1;
+  if (!bClean) return -1;
+  const cmp = NATURAL_COLLATOR.compare(aClean, bClean);
+  return cmp !== 0 ? cmp : NATURAL_COLLATOR.compare(aFallback, bFallback);
 }
 
 function getOrderBySql(sortMode: InventorySortMode): string {
   switch (sortMode) {
-    case 'code_asc':
-      return 'COALESCE(p.SortId, p.ProductId1) ASC, p.ProductId1 ASC';
     case 'qty_desc':
       return 'p.Quantity DESC, p.ProductId1 ASC';
     case 'qty_asc':
       return 'p.Quantity ASC, p.ProductId1 ASC';
     case 'newest':
-    default:
       return 'p.rowid DESC';
+    case 'sortIdAsc':
+    default:
+      return 'p.ProductId1 ASC';
   }
 }
 
@@ -159,13 +117,31 @@ export function searchParts(db: Database, params: InventorySearchParams): Invent
   }
 
   const whereSql = clauses.join(' AND ');
+  const sortMode = params.sortMode ?? 'sortIdAsc';
+
+  if (sortMode === 'sortIdAsc') {
+    const allRows = queryAll<Record<string, unknown>>(
+      db,
+      `SELECT p.* FROM ProductModels p WHERE ${whereSql}`,
+      args,
+    );
+    const mapped = allRows.map(mapProductRow);
+    mapped.sort((a, b) =>
+      compareSortIdNatural(a.sortId, b.sortId, a.productId1, b.productId1),
+    );
+    return {
+      items: mapped.slice(params.offset, params.offset + params.limit),
+      totalCount: mapped.length,
+    };
+  }
+
   const countRow = queryOne<{ total: number }>(
     db,
     `SELECT COUNT(*) AS total FROM ProductModels p WHERE ${whereSql}`,
     args,
   );
 
-  const orderBySql = getOrderBySql(params.sortMode ?? 'newest');
+  const orderBySql = getOrderBySql(sortMode);
   const rows = queryAll<Record<string, unknown>>(
     db,
     `SELECT p.*
@@ -261,5 +237,3 @@ export function getPartDetail(db: Database, productId1: string): PartDetail | nu
 
   return { part, linkedTvs, reservations, matchedPanels };
 }
-
-export { mapProductRow };
