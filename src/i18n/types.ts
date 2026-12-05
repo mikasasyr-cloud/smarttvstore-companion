@@ -72,6 +72,14 @@ export interface Translations {
   loadMore: string;
   noResults: string;
   selectItemPrompt: string;
+  searchFirstInventoryPrompt: string;
+  searchFirstTvPrompt: string;
+  searchFirstPanelPrompt: string;
+  availableToSearchPrefix: string;
+  unitPartLabel: string;
+  unitTvLabel: string;
+  unitPanelLabel: string;
+  showAllBtn: string;
   copySuccess: string;
   copyCode: string;
   storeQtyLabel: string;

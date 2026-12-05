@@ -1,6 +1,11 @@
 import type { SqlJsStatic } from 'sql.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  getSearchableTotals,
+  shouldShowCatalogResults,
+  shouldShowInventoryResults,
+} from '../searchPolicy';
+import {
   InvalidDatabaseError,
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
@@ -129,6 +134,52 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       offset: 0,
     });
     expect(outRes.items.map((p) => p.productId1)).toEqual(['LGP32-13PL1']);
+
+    // Search-First empty state policy
+    expect(
+      shouldShowInventoryResults({
+        debouncedSearch: '',
+        typeFilter: 'ALL',
+        stockFilter: 'in_stock',
+        sortMode: 'newest',
+        showAllOverride: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldShowInventoryResults({
+        debouncedSearch: 'B',
+        typeFilter: 'ALL',
+        stockFilter: 'in_stock',
+        sortMode: 'newest',
+        showAllOverride: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowInventoryResults({
+        debouncedSearch: '',
+        typeFilter: 'Control',
+        stockFilter: 'in_stock',
+        sortMode: 'newest',
+        showAllOverride: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldShowInventoryResults({
+        debouncedSearch: '',
+        typeFilter: 'ALL',
+        stockFilter: 'low',
+        sortMode: 'newest',
+        showAllOverride: false,
+      }),
+    ).toBe(true);
+    expect(shouldShowCatalogResults('', false)).toBe(false);
+    expect(shouldShowCatalogResults('S', false)).toBe(true);
+    expect(shouldShowCatalogResults('', true)).toBe(true);
+    expect(getSearchableTotals(db)).toEqual({
+      partsTotal: 2,
+      tvsTotal: 3,
+      panelsTotal: 1,
+    });
 
     db.close();
   });

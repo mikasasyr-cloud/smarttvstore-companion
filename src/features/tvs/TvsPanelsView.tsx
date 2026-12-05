@@ -1,9 +1,11 @@
 import type { Database } from 'sql.js';
-import { AlertTriangle, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { PullToRefreshBar } from '../../components/PullToRefreshBar';
+import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
 import { searchPanelInfos, searchTvModels } from '../../db/queries/tvs';
+import { getSearchableTotals, shouldShowCatalogResults } from '../../db/searchPolicy';
 import { useI18n } from '../../i18n';
 import { useIsWideLayout } from '../../utils/mediaQuery';
 import { PartDetailSheet } from '../inventory/PartDetailSheet';
@@ -12,6 +14,7 @@ import { PanelListSubView } from './PanelListSubView';
 import { TvCompareSubView } from './TvCompareSubView';
 import { TvDetailContent } from './TvDetailContent';
 import { TvDetailSheet } from './TvDetailSheet';
+import { TvModelListSubView } from './TvModelListSubView';
 
 type TvSubTab = 'models' | 'compare' | 'panels';
 const PAGE_SIZE = 50;
@@ -33,13 +36,13 @@ export function TvsPanelsView({
   onCopy,
   onSelectDbFile,
 }: TvsPanelsViewProps) {
-  const { t, dir } = useI18n();
+  const { t } = useI18n();
   const isWide = useIsWideLayout();
-  const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
 
   const [subTab, setSubTab] = useState<TvSubTab>('models');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [showAllOverride, setShowAllOverride] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   const [selectedTvId, setSelectedTvId] = useState<string | null>(initialTvId);
@@ -62,20 +65,23 @@ export function TvsPanelsView({
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  const totals = useMemo(() => getSearchableTotals(db), [db]);
+  const showResults = shouldShowCatalogResults(debouncedSearch, showAllOverride);
+
   const tvResults = useMemo(
     () =>
-      subTab === 'models'
+      subTab === 'models' && showResults
         ? searchTvModels(db, { search: debouncedSearch, limit, offset: 0 })
         : { items: [], totalCount: 0 },
-    [db, subTab, debouncedSearch, limit],
+    [db, subTab, showResults, debouncedSearch, limit],
   );
 
   const panelResults = useMemo(
     () =>
-      subTab === 'panels'
+      subTab === 'panels' && showResults
         ? searchPanelInfos(db, { search: debouncedSearch, limit, offset: 0 })
         : { items: [], totalCount: 0 },
-    [db, subTab, debouncedSearch, limit],
+    [db, subTab, showResults, debouncedSearch, limit],
   );
 
   const headerControls = (
@@ -87,6 +93,7 @@ export function TvsPanelsView({
           onClick={() => {
             setSubTab('models');
             setSearchInput('');
+            setShowAllOverride(false);
             setLimit(PAGE_SIZE);
           }}
         >
@@ -105,6 +112,7 @@ export function TvsPanelsView({
           onClick={() => {
             setSubTab('panels');
             setSearchInput('');
+            setShowAllOverride(false);
             setLimit(PAGE_SIZE);
           }}
         >
@@ -122,15 +130,30 @@ export function TvsPanelsView({
               type="search"
               className="input search-input-padded"
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setSearchInput(nextVal);
+                if (!nextVal.trim()) setShowAllOverride(false);
+              }}
               placeholder={subTab === 'models' ? t.searchTvPlaceholder : t.searchPanelPlaceholder}
             />
           </div>
           <div className="text-muted" style={{ fontSize: '0.8rem' }}>
-            <Ltr>
-              {(subTab === 'models' ? tvResults.totalCount : panelResults.totalCount).toLocaleString()}
-            </Ltr>{' '}
-            {t.resultsCount}
+            {showResults ? (
+              <>
+                <Ltr>
+                  {(subTab === 'models' ? tvResults.totalCount : panelResults.totalCount).toLocaleString()}
+                </Ltr>{' '}
+                {t.resultsCount}
+              </>
+            ) : (
+              <>
+                {t.availableToSearchPrefix}:{' '}
+                <Ltr>
+                  {(subTab === 'models' ? totals.tvsTotal : totals.panelsTotal).toLocaleString()}
+                </Ltr>
+              </>
+            )}
           </div>
         </>
       )}
@@ -149,59 +172,21 @@ export function TvsPanelsView({
           <div className="split-layout">
             <div className="stack-md">
               {headerControls}
-
-              {tvResults.items.length === 0 ? (
-                <div className="card text-muted">{t.noResults}</div>
+              {!showResults ? (
+                <SearchFirstEmptyState
+                  prompt={t.searchFirstTvPrompt}
+                  availableCount={totals.tvsTotal}
+                  unitLabel={t.unitTvLabel}
+                  onShowAll={() => setShowAllOverride(true)}
+                />
               ) : (
-                <div className="compact-list">
-                  {tvResults.items.map((tv) => {
-                    const title = [tv.tvBrand, tv.primaryModel].filter(Boolean).join(' ').trim();
-                    const meta = [tv.tvId, tv.size, tv.panel].filter(Boolean).join(' · ');
-                    return (
-                      <button
-                        key={tv.tvId}
-                        type="button"
-                        className={`compact-row ${selectedTvId === tv.tvId ? 'selected' : ''}`}
-                        onClick={() => setSelectedTvId(tv.tvId)}
-                      >
-                        <div className="compact-row-main">
-                          <div className="compact-row-line1">
-                            {title ? (
-                              <strong style={{ fontSize: '0.96rem' }}>
-                                <Ltr>{title}</Ltr>
-                              </strong>
-                            ) : (
-                              <span className="badge badge-warning">
-                                <AlertTriangle size={13} />
-                                <span>{t.unnamedTvBadge}</span>
-                              </span>
-                            )}
-                            {tv.displayType && (
-                              <span className="badge" style={{ fontSize: '0.75rem' }}>
-                                <Ltr>{tv.displayType}</Ltr>
-                              </span>
-                            )}
-                          </div>
-                          <div className="compact-row-line2 mono-code">
-                            <Ltr>{meta || tv.tvId}</Ltr>
-                          </div>
-                        </div>
-                        <ChevronIcon size={18} style={{ color: 'var(--text-secondary)', flexShrink: 0 }} />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {tvResults.items.length < tvResults.totalCount && (
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ width: '100%' }}
-                  onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
-                >
-                  {t.loadMore} (<Ltr>{tvResults.items.length} / {tvResults.totalCount}</Ltr>)
-                </button>
+                <TvModelListSubView
+                  items={tvResults.items}
+                  totalCount={tvResults.totalCount}
+                  selectedTvId={selectedTvId}
+                  onSelectTv={(tvId) => setSelectedTvId(tvId)}
+                  onLoadMore={() => setLimit((prev) => prev + PAGE_SIZE)}
+                />
               )}
             </div>
 
@@ -222,12 +207,21 @@ export function TvsPanelsView({
         ) : (
           <div className="stack-md">
             {headerControls}
-            <PanelListSubView
-              items={panelResults.items}
-              totalCount={panelResults.totalCount}
-              onSelectPanel={(panId) => setSelectedPanelId(panId)}
-              onLoadMore={() => setLimit((prev) => prev + PAGE_SIZE)}
-            />
+            {!showResults ? (
+              <SearchFirstEmptyState
+                prompt={t.searchFirstPanelPrompt}
+                availableCount={totals.panelsTotal}
+                unitLabel={t.unitPanelLabel}
+                onShowAll={() => setShowAllOverride(true)}
+              />
+            ) : (
+              <PanelListSubView
+                items={panelResults.items}
+                totalCount={panelResults.totalCount}
+                onSelectPanel={(panId) => setSelectedPanelId(panId)}
+                onLoadMore={() => setLimit((prev) => prev + PAGE_SIZE)}
+              />
+            )}
           </div>
         )}
       </div>

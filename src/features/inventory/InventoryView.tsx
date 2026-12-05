@@ -3,8 +3,10 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { PullToRefreshBar } from '../../components/PullToRefreshBar';
+import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
 import { searchParts } from '../../db/queries/inventory';
 import { getInventoryPartTypes } from '../../db/queries/settings';
+import { getSearchableTotals, shouldShowInventoryResults } from '../../db/searchPolicy';
 import type { InventorySortMode, ProductModel, StockFilterMode } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { useIsWideLayout } from '../../utils/mediaQuery';
@@ -38,6 +40,7 @@ export function InventoryView({
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [stockFilter, setStockFilter] = useState<StockFilterMode>('in_stock');
   const [sortMode, setSortMode] = useState<InventorySortMode>('newest');
+  const [showAllOverride, setShowAllOverride] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [filterOpen, setFilterOpen] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
@@ -51,18 +54,29 @@ export function InventoryView({
   }, [searchInput]);
 
   const partTypes = useMemo(() => getInventoryPartTypes(db), [db]);
+  const totals = useMemo(() => getSearchableTotals(db), [db]);
+
+  const showResults = shouldShowInventoryResults({
+    debouncedSearch,
+    typeFilter,
+    stockFilter,
+    sortMode,
+    showAllOverride,
+  });
 
   const { items, totalCount } = useMemo(
     () =>
-      searchParts(db, {
-        search: debouncedSearch,
-        typeFilter,
-        stockFilter,
-        sortMode,
-        limit,
-        offset: 0,
-      }),
-    [db, debouncedSearch, typeFilter, stockFilter, sortMode, limit],
+      showResults
+        ? searchParts(db, {
+            search: debouncedSearch,
+            typeFilter,
+            stockFilter,
+            sortMode,
+            limit,
+            offset: 0,
+          })
+        : { items: [], totalCount: 0 },
+    [db, showResults, debouncedSearch, typeFilter, stockFilter, sortMode, limit],
   );
 
   const activeFilterCount =
@@ -99,7 +113,11 @@ export function InventoryView({
                   type="search"
                   className="input search-input-padded"
                   value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setSearchInput(nextVal);
+                    if (!nextVal.trim()) setShowAllOverride(false);
+                  }}
                   placeholder={t.searchPartsPlaceholder}
                 />
               </div>
@@ -162,7 +180,15 @@ export function InventoryView({
 
             <div className="row-between text-muted" style={{ fontSize: '0.8rem' }}>
               <span>
-                <Ltr>{totalCount.toLocaleString()}</Ltr> {t.resultsCount}
+                {showResults ? (
+                  <>
+                    <Ltr>{totalCount.toLocaleString()}</Ltr> {t.resultsCount}
+                  </>
+                ) : (
+                  <>
+                    {t.availableToSearchPrefix}: <Ltr>{totals.partsTotal.toLocaleString()}</Ltr>
+                  </>
+                )}
               </span>
               <span>
                 {t.sortOrderLabel}: {sortLabelMap[sortMode]} · {t.sortCompactMeta}
@@ -170,7 +196,14 @@ export function InventoryView({
             </div>
           </div>
 
-          {items.length === 0 ? (
+          {!showResults ? (
+            <SearchFirstEmptyState
+              prompt={t.searchFirstInventoryPrompt}
+              availableCount={totals.partsTotal}
+              unitLabel={t.unitPartLabel}
+              onShowAll={() => setShowAllOverride(true)}
+            />
+          ) : items.length === 0 ? (
             <div className="card text-muted">{t.noResults}</div>
           ) : (
             <div className="compact-list">
@@ -185,7 +218,7 @@ export function InventoryView({
             </div>
           )}
 
-          {items.length < totalCount && (
+          {showResults && items.length < totalCount && (
             <button
               type="button"
               className="btn"
@@ -247,6 +280,7 @@ export function InventoryView({
           setTypeFilter('ALL');
           setStockFilter('in_stock');
           setSortMode('newest');
+          setShowAllOverride(false);
           setLimit(PAGE_SIZE);
         }}
         onClose={() => setFilterOpen(false)}
