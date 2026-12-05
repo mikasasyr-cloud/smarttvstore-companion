@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminFinanceUnlockModal } from './components/AdminFinanceUnlockModal';
+import { AppWorkspace } from './components/AppWorkspace';
 import { LoginScreen } from './components/LoginScreen';
 import { NavShell, type NavTab } from './components/NavShell';
 import { PinModal } from './components/PinModal';
@@ -7,21 +9,25 @@ import { WelcomeEmptyState } from './components/WelcomeEmptyState';
 import { getStoreSettingsProfile } from './db/queries/settings';
 import type { AuthSession } from './db/types';
 import { useCompanionDb } from './db/useCompanionDb';
-import { FinanceView } from './features/finance/FinanceView';
-import { GuideView } from './features/guide/GuideView';
-import { InventoryView } from './features/inventory/InventoryView';
-import { SettingsView } from './features/settings/SettingsView';
-import { TvsPanelsView } from './features/tvs/TvsPanelsView';
 import { useI18n } from './i18n';
 import { getAutoLockOnBackground } from './security/pinStore';
-import { loadAuthSession, saveAuthSession } from './security/sessionStore';
+import {
+  hasActiveServerToken,
+  loadAuthSession,
+  saveAuthSession,
+} from './security/sessionStore';
+import { getSyncServerUrl } from './sync/syncConfig';
+import { useServerSync } from './sync/useServerSync';
 
 export function App() {
   const { t, lang } = useI18n();
   const [session, setSession] = useState<AuthSession | null>(() => loadAuthSession());
+  const [serverConnectFlow, setServerConnectFlow] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('inventory');
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingTabAfterUnlock, setPendingTabAfterUnlock] = useState<NavTab | null>(null);
+  const [financeModalMode, setFinanceModalMode] = useState<'sync' | 'decrypt' | null>(null);
+  const [financeModalErr, setFinanceModalErr] = useState<string | null>(null);
   const [jumpTvId, setJumpTvId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -29,28 +35,51 @@ export function App() {
     setToast(message);
     setTimeout(() => {
       setToast((curr) => (curr === message ? null : curr));
-    }, 2000);
+    }, 2200);
   }, []);
 
-  const { db, metadata, loadingDb, dbError, selectDbFile, clearDb } = useCompanionDb(
-    t.invalidDbFile,
-    showToast,
-  );
+  const {
+    db,
+    metadata,
+    dbRevision,
+    loadingDb,
+    dbError,
+    importDbBytes,
+    selectDbFile,
+    applyStockQuantityUpdate,
+    clearDb,
+  } = useCompanionDb(t.invalidDbFile, showToast);
+
+  const {
+    syncing,
+    decryptedFinance,
+    hasCachedEncryptedFinance,
+    wipeFinanceFromRam,
+    decryptCachedFinance,
+    syncWithSession,
+  } = useServerSync({
+    importDbBytes,
+    lang,
+    onToast: showToast,
+    syncSuccessMsg: t.syncSuccessToast,
+  });
 
   const handleCopy = useCallback(
     (text: string) => {
-      if (navigator.clipboard?.writeText) {
-        void navigator.clipboard.writeText(text);
-      }
+      if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text);
       showToast(`${t.copySuccess}: ${text}`);
     },
     [showToast, t.copySuccess],
   );
 
-  const updateSession = useCallback((next: AuthSession | null) => {
-    setSession(next);
-    saveAuthSession(next);
-  }, []);
+  const updateSession = useCallback(
+    (next: AuthSession | null) => {
+      setSession(next);
+      saveAuthSession(next);
+      if (!next) wipeFinanceFromRam();
+    },
+    [wipeFinanceFromRam],
+  );
 
   useEffect(() => {
     function handleVisibility() {
@@ -67,34 +96,58 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [session, updateSession]);
 
-  const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db]);
+  const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db, dbRevision]);
+  const serverUrl = getSyncServerUrl();
+  const canServerSync = Boolean(serverUrl && hasActiveServerToken(session));
 
-  if (!db || !metadata || !profile) {
+  const handleTriggerSync = useCallback(() => {
+    if (!session || !canServerSync) return;
+    if (session.role === 'Admin') {
+      setFinanceModalErr(null);
+      setFinanceModalMode('sync');
+      return;
+    }
+    void syncWithSession(session);
+  }, [session, canServerSync, syncWithSession]);
+
+  if ((!db || !metadata || !profile) && !serverConnectFlow) {
     return (
       <WelcomeEmptyState
         loading={loadingDb}
         errorMessage={dbError}
         onSelectFile={(file) => void selectDbFile(file)}
+        onConnectServer={() => setServerConnectFlow(true)}
       />
     );
   }
 
-  const displayStoreName =
-    lang === 'ar'
+  const displayStoreName = profile
+    ? lang === 'ar'
       ? profile.storeNameAr || profile.storeName
-      : profile.storeNameEn || profile.storeName;
+      : profile.storeNameEn || profile.storeName
+    : t.appTitle;
 
-  if (!session) {
+  if (!session || !db || !metadata || !profile) {
     return (
       <LoginScreen
         db={db}
         storeName={displayStoreName}
-        onLoginSuccess={(user) => {
-          updateSession({
-            userName: user.userName,
-            role: user.userRole,
-            isPrivacyLocked: user.userRole !== 'Admin',
-          });
+        onBackToWelcome={!db ? () => setServerConnectFlow(false) : undefined}
+        onOnlineLoginSuccess={async (nextSession, password) => {
+          await syncWithSession(nextSession, password);
+          updateSession(nextSession);
+          setServerConnectFlow(false);
+          setActiveTab('inventory');
+        }}
+        onOfflineLoginSuccess={async (userName, role, password) => {
+          if (role === 'Admin') {
+            try {
+              await decryptCachedFinance(password);
+            } catch {
+              // Ignore if no matching encrypted bundle cached
+            }
+          }
+          updateSession({ userName, role, isPrivacyLocked: role !== 'Admin' });
           setActiveTab('inventory');
         }}
         onSelectDbFile={(file) => void selectDbFile(file)}
@@ -103,7 +156,6 @@ export function App() {
   }
 
   const isAdmin = session.role === 'Admin';
-  const canViewCost = isAdmin && !session.isPrivacyLocked;
   const effectiveTab: NavTab = !isAdmin && activeTab === 'finance' ? 'inventory' : activeTab;
 
   const screenTitles: Record<NavTab, string> = {
@@ -145,62 +197,46 @@ export function App() {
         />
 
         <main className="main-content">
-          {effectiveTab === 'inventory' && (
-            <InventoryView
-              db={db}
-              canViewCost={canViewCost}
-              onCopy={handleCopy}
-              onJumpToTv={(tvId) => {
-                setJumpTvId(tvId);
-                setActiveTab('tvs');
-              }}
-              onSelectDbFile={(file) => void selectDbFile(file)}
-            />
-          )}
-
-          {effectiveTab === 'tvs' && (
-            <TvsPanelsView
-              db={db}
-              canViewCost={canViewCost}
-              initialTvId={jumpTvId}
-              onClearInitialTv={() => setJumpTvId(null)}
-              onCopy={handleCopy}
-              onSelectDbFile={(file) => void selectDbFile(file)}
-            />
-          )}
-
-          {effectiveTab === 'finance' && (
-            <FinanceView
-              db={db}
-              isAdmin={isAdmin}
-              isPrivacyLocked={session.isPrivacyLocked}
-              ordersExpiryDays={profile.ordersExpiryDays}
-              onRequestUnlock={() => setPinModalOpen(true)}
-              onSelectDbFile={(file) => void selectDbFile(file)}
-            />
-          )}
-
-          {effectiveTab === 'guide' && (
-            <GuideView db={db} onSelectDbFile={(file) => void selectDbFile(file)} />
-          )}
-
-          {effectiveTab === 'settings' && (
-            <SettingsView
-              metadata={metadata}
-              profile={profile}
-              session={session}
-              onRequestUnlock={() => setPinModalOpen(true)}
-              onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
-              onSignOut={() => updateSession(null)}
-              onSelectDbFile={(file) => void selectDbFile(file)}
-              onClearDb={() => {
-                void clearDb().then(() => {
-                  updateSession(null);
-                  setActiveTab('inventory');
-                });
-              }}
-            />
-          )}
+          <AppWorkspace
+            activeTab={effectiveTab}
+            db={db}
+            dbRevision={dbRevision}
+            metadata={metadata}
+            profile={profile}
+            session={session}
+            serverUrl={serverUrl}
+            canServerSync={canServerSync}
+            syncing={syncing}
+            decryptedFinance={decryptedFinance}
+            hasCachedEncryptedFinance={hasCachedEncryptedFinance}
+            jumpTvId={jumpTvId}
+            onClearJumpTv={() => setJumpTvId(null)}
+            onJumpToTv={(tvId) => {
+              setJumpTvId(tvId);
+              setActiveTab('tvs');
+            }}
+            onCopy={handleCopy}
+            onTriggerSync={handleTriggerSync}
+            onSelectDbFile={(file) => void selectDbFile(file)}
+            onStockAdjusted={async (partId, newQty) => {
+              await applyStockQuantityUpdate(partId, newQty);
+              showToast(`${t.stockAdjustedToast}: ${newQty}`);
+            }}
+            onRequestUnlock={() => setPinModalOpen(true)}
+            onRequestDecryptFinance={() => {
+              setFinanceModalErr(null);
+              setFinanceModalMode('decrypt');
+            }}
+            onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
+            onSignOut={() => updateSession(null)}
+            onClearDb={() => {
+              void clearDb().then(() => {
+                updateSession(null);
+                setServerConnectFlow(false);
+                setActiveTab('inventory');
+              });
+            }}
+          />
         </main>
       </div>
 
@@ -222,6 +258,33 @@ export function App() {
           setPinModalOpen(false);
           setPendingTabAfterUnlock(null);
           updateSession(null);
+        }}
+      />
+
+      <AdminFinanceUnlockModal
+        open={financeModalMode !== null}
+        title={financeModalMode === 'sync' ? t.syncNowBtn : t.decryptFinanceTitle}
+        description={
+          financeModalMode === 'sync' ? t.adminSyncPasswordDesc : t.decryptFinanceDesc
+        }
+        submitting={syncing}
+        errorMessage={financeModalErr}
+        onClose={() => {
+          setFinanceModalMode(null);
+          setFinanceModalErr(null);
+        }}
+        onSubmitPassword={async (password) => {
+          setFinanceModalErr(null);
+          try {
+            if (financeModalMode === 'sync') {
+              await syncWithSession(session, password);
+            } else {
+              await decryptCachedFinance(password);
+            }
+            setFinanceModalMode(null);
+          } catch (err) {
+            setFinanceModalErr(err instanceof Error ? err.message : t.loginInvalidError);
+          }
         }}
       />
 

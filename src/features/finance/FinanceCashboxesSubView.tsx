@@ -5,10 +5,24 @@ import { formatMoney } from '../../db/decimal';
 import { getFinanceSummary } from '../../db/queries/cashboxes';
 import { useI18n } from '../../i18n';
 import { formatDocStage, formatDocStatus } from '../../i18n/labels';
+import { buildFinanceSummaryFromPayload } from '../../sync/financeAdapter';
+import type { CompanionFinancePayload } from '../../sync/types';
 
-export function FinanceCashboxesSubView({ db }: { db: Database }) {
+export function FinanceCashboxesSubView({
+  db,
+  decryptedFinance,
+}: {
+  db: Database;
+  decryptedFinance: CompanionFinancePayload | null;
+}) {
   const { t, lang } = useI18n();
-  const summary = useMemo(() => getFinanceSummary(db), [db]);
+  const summary = useMemo(
+    () =>
+      decryptedFinance
+        ? buildFinanceSummaryFromPayload(decryptedFinance)
+        : getFinanceSummary(db),
+    [db, decryptedFinance],
+  );
 
   return (
     <div className="stack-md">

@@ -237,3 +237,14 @@ export function getPartDetail(db: Database, productId1: string): PartDetail | nu
 
   return { part, linkedTvs, reservations, matchedPanels };
 }
+
+export function updateLocalPartQuantity(
+  db: Database,
+  productId1: string,
+  newQuantity: number,
+): void {
+  db.run(`UPDATE ProductModels SET Quantity = ? WHERE ProductId1 = ?`, [
+    newQuantity,
+    productId1,
+  ]);
+}

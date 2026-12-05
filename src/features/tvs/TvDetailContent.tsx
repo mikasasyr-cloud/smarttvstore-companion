@@ -17,8 +17,10 @@ import { getPartTypeColor } from '../../i18n/labels';
 
 interface TvDetailContentProps {
   db: Database;
+  dbRevision: number;
   tvId: string | null;
   canViewCost: boolean;
+  decryptedPartCosts: Record<string, number> | null;
   showCloseButton: boolean;
   onClose?: () => void;
   onCopy: (text: string) => void;
@@ -28,8 +30,10 @@ interface TvDetailContentProps {
 
 export function TvDetailContent({
   db,
+  dbRevision,
   tvId,
   canViewCost,
+  decryptedPartCosts,
   showCloseButton,
   onClose,
   onCopy,
@@ -37,7 +41,7 @@ export function TvDetailContent({
   onSelectPanel,
 }: TvDetailContentProps) {
   const { t, dir } = useI18n();
-  const detail = useMemo(() => (tvId ? getTvDetail(db, tvId) : null), [db, tvId]);
+  const detail = useMemo(() => (tvId ? getTvDetail(db, tvId) : null), [db, dbRevision, tvId]);
 
   if (!tvId || !detail) {
     return (
@@ -143,6 +147,7 @@ export function TvDetailContent({
               const st = getStockStatus(part.quantity);
               const qtyClass =
                 st === 'in_stock' ? 'qty-in-stock' : st === 'low' ? 'qty-low' : 'qty-out';
+              const resolvedCost = decryptedPartCosts?.[part.productId1] ?? part.cost;
               return (
                 <button
                   key={part.productId1}
@@ -167,7 +172,7 @@ export function TvDetailContent({
                       <Ltr>{part.sortId?.trim() || '—'}</Ltr> · {t.locationLabel}{' '}
                       <Ltr>{part.location?.trim() || '—'}</Ltr>
                     </div>
-                    {(part.price > 0 || (canViewCost && part.cost > 0)) && (
+                    {(part.price > 0 || (canViewCost && resolvedCost > 0)) && (
                       <div
                         className="row-wrap"
                         style={{ gap: '0.6rem', fontSize: '0.78rem', marginTop: '0.15rem' }}
@@ -177,9 +182,9 @@ export function TvDetailContent({
                             {t.priceLabel}: <Ltr>${formatMoney(part.price)}</Ltr>
                           </span>
                         )}
-                        {canViewCost && part.cost > 0 && (
+                        {canViewCost && resolvedCost > 0 && (
                           <span style={{ whiteSpace: 'nowrap', color: 'var(--danger-text)', fontWeight: 700 }}>
-                            {t.costLabel}: <Ltr>${formatMoney(part.cost)}</Ltr>
+                            {t.costLabel}: <Ltr>${formatMoney(resolvedCost)}</Ltr>
                           </span>
                         )}
                       </div>

@@ -5,10 +5,19 @@ import { getDbFileInputAccept } from '../utils/filePicker';
 
 interface PullToRefreshBarProps {
   onSelectDbFile: (file: File) => void;
+  canServerSync?: boolean;
+  syncing?: boolean;
+  onTriggerSync?: () => void;
   children: ReactNode;
 }
 
-export function PullToRefreshBar({ onSelectDbFile, children }: PullToRefreshBarProps) {
+export function PullToRefreshBar({
+  onSelectDbFile,
+  canServerSync = false,
+  syncing = false,
+  onTriggerSync,
+  children,
+}: PullToRefreshBarProps) {
   const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const startYRef = useRef<number | null>(null);
@@ -56,16 +65,33 @@ export function PullToRefreshBar({ onSelectDbFile, children }: PullToRefreshBarP
             borderColor: 'var(--accent-border)',
           }}
         >
-          <span style={{ fontWeight: 600 }}>{t.pullToRefreshHint}</span>
+          <span style={{ fontWeight: 600 }}>
+            {canServerSync ? t.pullToSyncHint : t.pullToRefreshHint}
+          </span>
           <div className="row-wrap">
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => fileRef.current?.click()}
-            >
-              <RefreshCw size={15} />
-              <span>{t.updateDbBtn}</span>
-            </button>
+            {canServerSync && onTriggerSync ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                disabled={syncing}
+                onClick={() => {
+                  setRevealed(false);
+                  onTriggerSync();
+                }}
+              >
+                <RefreshCw size={15} />
+                <span>{syncing ? t.syncingBtn : t.syncNowBtn}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary"
+                onClick={() => fileRef.current?.click()}
+              >
+                <RefreshCw size={15} />
+                <span>{t.updateDbBtn}</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-sm"

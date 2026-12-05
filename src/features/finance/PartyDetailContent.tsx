@@ -11,10 +11,13 @@ import {
   formatPartyRole,
   formatTxType,
 } from '../../i18n/labels';
+import { buildPartyDetailFromPayload } from '../../sync/financeAdapter';
+import type { CompanionFinancePayload } from '../../sync/types';
 
 interface PartyDetailContentProps {
   db: Database;
   partyId: number | null;
+  decryptedFinance: CompanionFinancePayload | null;
   showCloseButton: boolean;
   onClose?: () => void;
 }
@@ -22,14 +25,17 @@ interface PartyDetailContentProps {
 export function PartyDetailContent({
   db,
   partyId,
+  decryptedFinance,
   showCloseButton,
   onClose,
 }: PartyDetailContentProps) {
   const { t, lang } = useI18n();
-  const detail = useMemo(
-    () => (partyId !== null ? getPartyDetail(db, partyId) : null),
-    [db, partyId],
-  );
+  const detail = useMemo(() => {
+    if (partyId === null) return null;
+    return decryptedFinance
+      ? buildPartyDetailFromPayload(decryptedFinance, partyId)
+      : getPartyDetail(db, partyId);
+  }, [db, partyId, decryptedFinance]);
 
   if (partyId === null || !detail) {
     return (

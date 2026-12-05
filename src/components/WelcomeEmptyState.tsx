@@ -1,21 +1,25 @@
-import { FileUp, Globe } from 'lucide-react';
-import { useRef } from 'react';
+import { FileUp, Globe, Server } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { getSyncServerUrl, setSyncServerUrl } from '../sync/syncConfig';
 import { getDbFileInputAccept } from '../utils/filePicker';
 
 interface WelcomeEmptyStateProps {
   loading: boolean;
   errorMessage: string | null;
   onSelectFile: (file: File) => void;
+  onConnectServer: (serverUrl: string) => void;
 }
 
 export function WelcomeEmptyState({
   loading,
   errorMessage,
   onSelectFile,
+  onConnectServer,
 }: WelcomeEmptyStateProps) {
   const { t, lang, setLang } = useI18n();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [serverUrl, setServerUrl] = useState(getSyncServerUrl);
 
   return (
     <div
@@ -60,6 +64,41 @@ export function WelcomeEmptyState({
           </div>
         )}
 
+        <form
+          className="card stack-sm"
+          style={{ background: 'var(--bg-surface)', textAlign: 'start' }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const saved = setSyncServerUrl(serverUrl);
+            if (saved) onConnectServer(saved);
+          }}
+        >
+          <div className="row-wrap" style={{ gap: '0.4rem', fontWeight: 700 }}>
+            <Server size={16} style={{ color: 'var(--accent)' }} />
+            <span>{t.serverSyncTitle}</span>
+          </div>
+          <input
+            type="url"
+            dir="ltr"
+            className="input mono-code"
+            value={serverUrl}
+            onChange={(e) => setServerUrl(e.target.value)}
+            placeholder="http://192.168.1.50:5085"
+          />
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={loading || !serverUrl.trim()}
+          >
+            <Server size={17} />
+            <span>{t.connectAndSignInBtn}</span>
+          </button>
+        </form>
+
+        <div className="text-muted" style={{ fontSize: '0.82rem' }}>
+          {t.orOfflineImportLabel}
+        </div>
+
         <input
           ref={fileInputRef}
           type="file"
@@ -74,9 +113,9 @@ export function WelcomeEmptyState({
 
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn"
           disabled={loading}
-          style={{ width: '100%', minHeight: '3.125rem', fontSize: '1rem' }}
+          style={{ width: '100%', minHeight: '3rem' }}
           onClick={() => fileInputRef.current?.click()}
         >
           <FileUp size={18} />

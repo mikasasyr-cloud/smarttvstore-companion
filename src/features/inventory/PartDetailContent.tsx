@@ -11,32 +11,46 @@ import { useMemo } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { formatMoney } from '../../db/decimal';
 import { getPartDetail, getStockStatus } from '../../db/queries/inventory';
+import type { UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { formatDocStatus, formatUnitLabel, getPartTypeColor } from '../../i18n/labels';
+import { StockAdjustBar } from './StockAdjustBar';
 
 interface PartDetailContentProps {
   db: Database;
+  dbRevision: number;
   productId1: string | null;
   canViewCost: boolean;
+  userRole: UserRoleKind;
+  serverUrl: string;
+  authToken?: string;
+  decryptedPartCosts: Record<string, number> | null;
   showCloseButton: boolean;
   onClose?: () => void;
   onCopy: (text: string) => void;
   onSelectTv: (tvId: string) => void;
+  onStockAdjusted: (partId: string, newQuantity: number) => Promise<void>;
 }
 
 export function PartDetailContent({
   db,
+  dbRevision,
   productId1,
   canViewCost,
+  userRole,
+  serverUrl,
+  authToken,
+  decryptedPartCosts,
   showCloseButton,
   onClose,
   onCopy,
   onSelectTv,
+  onStockAdjusted,
 }: PartDetailContentProps) {
   const { t, lang, dir } = useI18n();
   const detail = useMemo(
     () => (productId1 ? getPartDetail(db, productId1) : null),
-    [db, productId1],
+    [db, dbRevision, productId1],
   );
 
   if (!productId1 || !detail) {
@@ -48,6 +62,7 @@ export function PartDetailContent({
   }
 
   const { part, linkedTvs, reservations, matchedPanels } = detail;
+  const resolvedCost = decryptedPartCosts?.[part.productId1] ?? part.cost;
   const status = getStockStatus(part.quantity);
   const statusLabel =
     status === 'in_stock'
@@ -137,11 +152,20 @@ export function PartDetailContent({
           <div className="stat-tile" style={{ borderColor: 'var(--danger-border)' }}>
             <span className="stat-tile-label">{t.costLabel}</span>
             <span className="stat-tile-value" style={{ color: 'var(--danger-text)' }}>
-              <Ltr>${formatMoney(part.cost)}</Ltr>
+              <Ltr>${formatMoney(resolvedCost)}</Ltr>
             </span>
           </div>
         )}
       </div>
+
+      <StockAdjustBar
+        partId={part.productId1}
+        currentQty={part.quantity}
+        userRole={userRole}
+        serverUrl={serverUrl}
+        authToken={authToken}
+        onStockAdjusted={onStockAdjusted}
+      />
 
       <div className="card stack-sm" style={{ background: 'var(--bg-surface)' }}>
         <div className="row-between">

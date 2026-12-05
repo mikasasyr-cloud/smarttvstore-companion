@@ -241,6 +241,8 @@ export interface AuthSession {
   userName: string;
   role: UserRoleKind;
   isPrivacyLocked: boolean;
+  token?: string;
+  tokenExpiresAtUtc?: string;
 }
 
 export type StockStatusLevel = 'in_stock' | 'low' | 'out';

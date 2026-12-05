@@ -1,31 +1,48 @@
 import type { Database } from 'sql.js';
-import { Eye, EyeOff, FileUp, Globe, LogIn, ShieldAlert, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  Eye,
+  EyeOff,
+  FileUp,
+  Globe,
+  LogIn,
+  Server,
+  ShieldAlert,
+  User,
+} from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { listAppUsers } from '../db/queries/users';
-import type { AppUserRecord } from '../db/types';
+import type { AuthSession, UserRoleKind } from '../db/types';
 import { useI18n } from '../i18n';
 import { formatUserRole } from '../i18n/labels';
 import { authenticateAppUser } from '../security/passwordVerifier';
 import { resetPinLockout } from '../security/pinStore';
+import { loginWithSyncServer } from '../sync/syncClient';
+import { getSyncServerUrl, setSyncServerUrl } from '../sync/syncConfig';
 import { getDbFileInputAccept } from '../utils/filePicker';
 
 interface LoginScreenProps {
-  db: Database;
+  db: Database | null;
   storeName: string;
-  onLoginSuccess: (user: AppUserRecord) => void;
+  onOnlineLoginSuccess: (session: AuthSession, password: string) => Promise<void>;
+  onOfflineLoginSuccess: (userName: string, role: UserRoleKind, password: string) => Promise<void>;
   onSelectDbFile: (file: File) => void;
+  onBackToWelcome?: () => void;
 }
 
 export function LoginScreen({
   db,
   storeName,
-  onLoginSuccess,
+  onOnlineLoginSuccess,
+  onOfflineLoginSuccess,
   onSelectDbFile,
+  onBackToWelcome,
 }: LoginScreenProps) {
   const { t, lang, setLang } = useI18n();
-  const users = useMemo(() => listAppUsers(db), [db]);
+  const users = useMemo(() => (db ? listAppUsers(db) : []), [db]);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
+  const [serverUrl, setServerUrl] = useState(getSyncServerUrl);
   const [userName, setUserName] = useState(() => users[0]?.userName ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -37,18 +54,51 @@ export function LoginScreen({
     if (submitting || !userName.trim() || !password) return;
     setSubmitting(true);
     setErrorMsg(null);
+    const cleanUrl = setSyncServerUrl(serverUrl);
+
     try {
-      const res = await authenticateAppUser(db, userName, password);
-      if (!res.ok) {
+      if (cleanUrl) {
+        const serverAttempt = await loginWithSyncServer(cleanUrl, userName.trim(), password);
+        if (serverAttempt.kind === 'OK') {
+          if (serverAttempt.data.role === 'Admin') resetPinLockout();
+          await onOnlineLoginSuccess(
+            {
+              userName: serverAttempt.data.userName,
+              role: serverAttempt.data.role,
+              isPrivacyLocked: serverAttempt.data.role !== 'Admin',
+              token: serverAttempt.data.token,
+              tokenExpiresAtUtc: serverAttempt.data.expiresAtUtc,
+            },
+            password,
+          );
+          return;
+        }
+        if (serverAttempt.kind === 'REJECTED') {
+          setErrorMsg(lang === 'ar' ? serverAttempt.error.messageAr : serverAttempt.error.messageEn);
+          return;
+        }
+        if (!db) {
+          setErrorMsg(lang === 'ar' ? serverAttempt.error.messageAr : serverAttempt.error.messageEn);
+          return;
+        }
+      }
+
+      if (!db) {
+        setErrorMsg(t.missingDbAndServerError);
+        return;
+      }
+
+      const offlineRes = await authenticateAppUser(db, userName, password);
+      if (!offlineRes.ok) {
         setErrorMsg(
-          res.reason === 'ACCOUNT_DISABLED' ? t.loginDisabledError : t.loginInvalidError,
+          offlineRes.reason === 'ACCOUNT_DISABLED' ? t.loginDisabledError : t.loginInvalidError,
         );
         return;
       }
-      if (res.user.userRole === 'Admin') {
-        resetPinLockout();
-      }
-      onLoginSuccess(res.user);
+      if (offlineRes.user.userRole === 'Admin') resetPinLockout();
+      await onOfflineLoginSuccess(offlineRes.user.userName, offlineRes.user.userRole, password);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t.loginInvalidError);
     } finally {
       setSubmitting(false);
     }
@@ -93,13 +143,6 @@ export function LoginScreen({
           {t.loginSubtitle}
         </p>
 
-        {users.length === 0 && (
-          <div className="badge badge-warning" style={{ padding: '0.75rem', whiteSpace: 'normal' }}>
-            <ShieldAlert size={16} />
-            <span>{t.noUsersWarning}</span>
-          </div>
-        )}
-
         {errorMsg && (
           <div className="badge badge-danger" style={{ padding: '0.75rem', whiteSpace: 'normal' }}>
             <ShieldAlert size={16} />
@@ -108,6 +151,26 @@ export function LoginScreen({
         )}
 
         <form className="stack-md" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="stack-sm">
+            <label className="text-muted" htmlFor="login-server-url">
+              {t.serverUrlOptionalLabel}
+            </label>
+            <div className="search-input-wrap">
+              <span className="search-input-icon">
+                <Server size={16} />
+              </span>
+              <input
+                id="login-server-url"
+                type="url"
+                dir="ltr"
+                className="input search-input-padded mono-code"
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder="http://192.168.1.50:5085"
+              />
+            </div>
+          </div>
+
           <div className="stack-sm">
             <label className="text-muted" htmlFor="login-account-select">
               {t.selectAccountLabel}
@@ -136,6 +199,7 @@ export function LoginScreen({
                 <input
                   id="login-account-select"
                   type="text"
+                  dir="ltr"
                   className="input search-input-padded"
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
@@ -207,14 +271,23 @@ export function LoginScreen({
             if (file) onSelectDbFile(file);
           }}
         />
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => fileRef.current?.click()}
-        >
-          <FileUp size={16} />
-          <span>{t.updateDbBtn}</span>
-        </button>
+        <div className="row-between">
+          {onBackToWelcome && (
+            <button type="button" className="btn btn-sm" onClick={onBackToWelcome}>
+              <ArrowLeft size={15} />
+              <span>{t.backBtn}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            style={{ flex: 1 }}
+            onClick={() => fileRef.current?.click()}
+          >
+            <FileUp size={16} />
+            <span>{t.updateDbBtn}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

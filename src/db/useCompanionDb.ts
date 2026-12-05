@@ -1,5 +1,6 @@
 import type { Database } from 'sql.js';
 import { useCallback, useEffect, useState } from 'react';
+import { updateLocalPartQuantity } from './queries/inventory';
 import {
   extractDbCounts,
   InvalidDatabaseError,
@@ -18,6 +19,7 @@ export function useCompanionDb(
 ) {
   const [db, setDb] = useState<Database | null>(null);
   const [metadata, setMetadata] = useState<DbMetadata | null>(null);
+  const [dbRevision, setDbRevision] = useState(0);
   const [loadingDb, setLoadingDb] = useState(true);
   const [dbError, setDbError] = useState<string | null>(null);
 
@@ -31,6 +33,7 @@ export function useCompanionDb(
           if (active) {
             setDb(opened);
             setMetadata(stored.metadata);
+            setDbRevision((r) => r + 1);
           } else {
             opened.close();
           }
@@ -46,17 +49,15 @@ export function useCompanionDb(
     };
   }, []);
 
-  const selectDbFile = useCallback(
-    async (file: File) => {
+  const importDbBytes = useCallback(
+    async (bytes: Uint8Array, fileName: string) => {
       setLoadingDb(true);
       setDbError(null);
       try {
-        const buffer = await file.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
         const opened = await openDatabaseFromBytes(bytes);
         const counts = extractDbCounts(opened);
         const nextMeta: DbMetadata = {
-          fileName: file.name,
+          fileName,
           fileSizeBytes: bytes.byteLength,
           importedAtIso: new Date().toISOString(),
           ...counts,
@@ -67,6 +68,8 @@ export function useCompanionDb(
           return opened;
         });
         setMetadata(nextMeta);
+        setDbRevision((r) => r + 1);
+        return true;
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
         const msg =
@@ -75,11 +78,36 @@ export function useCompanionDb(
             : `${invalidDbFallbackMsg} (${detail})`;
         setDbError(msg);
         onToast(msg);
+        return false;
       } finally {
         setLoadingDb(false);
       }
     },
     [invalidDbFallbackMsg, onToast],
+  );
+
+  const selectDbFile = useCallback(
+    async (file: File) => {
+      const buffer = await file.arrayBuffer();
+      await importDbBytes(new Uint8Array(buffer), file.name);
+    },
+    [importDbBytes],
+  );
+
+  const applyStockQuantityUpdate = useCallback(
+    async (productId1: string, newQuantity: number) => {
+      if (!db || !metadata) return;
+      updateLocalPartQuantity(db, productId1, newQuantity);
+      const updatedBytes = db.export();
+      const nextMeta: DbMetadata = {
+        ...metadata,
+        fileSizeBytes: updatedBytes.byteLength,
+      };
+      await saveDbToIndexedDb({ bytes: updatedBytes, metadata: nextMeta });
+      setMetadata(nextMeta);
+      setDbRevision((r) => r + 1);
+    },
+    [db, metadata],
   );
 
   const clearDb = useCallback(async () => {
@@ -89,7 +117,18 @@ export function useCompanionDb(
       return null;
     });
     setMetadata(null);
+    setDbRevision((r) => r + 1);
   }, []);
 
-  return { db, metadata, loadingDb, dbError, selectDbFile, clearDb };
+  return {
+    db,
+    metadata,
+    dbRevision,
+    loadingDb,
+    dbError,
+    importDbBytes,
+    selectDbFile,
+    applyStockQuantityUpdate,
+    clearDb,
+  };
 }

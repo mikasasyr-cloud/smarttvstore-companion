@@ -30,6 +30,9 @@ export function loadAuthSession(): AuthSession | null {
       userName: parsed.userName,
       role: parsed.role,
       isPrivacyLocked: Boolean(parsed.isPrivacyLocked),
+      token: typeof parsed.token === 'string' ? parsed.token : undefined,
+      tokenExpiresAtUtc:
+        typeof parsed.tokenExpiresAtUtc === 'string' ? parsed.tokenExpiresAtUtc : undefined,
     };
   } catch {
     return null;
@@ -44,6 +47,13 @@ export function saveAuthSession(session: AuthSession | null): void {
     return;
   }
   storage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+export function hasActiveServerToken(session: AuthSession | null): boolean {
+  if (!session?.token) return false;
+  if (!session.tokenExpiresAtUtc) return true;
+  const expMs = Date.parse(session.tokenExpiresAtUtc);
+  return Number.isFinite(expMs) && expMs > Date.now();
 }
 
 export function getReauthOnReopen(): boolean {

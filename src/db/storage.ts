@@ -1,9 +1,11 @@
-import type { DbMetadata } from './types';
+import type { DbMetadata } from '../db/types';
+import type { EncryptedFinanceBundleRecord } from '../sync/types';
 
 const IDB_NAME = 'smarttvstore_companion_idb';
 const IDB_VERSION = 1;
 const STORE_NAME = 'databases';
 const ACTIVE_KEY = 'active_db';
+const FINANCE_BUNDLE_KEY = 'encrypted_finance_bundle';
 
 export interface StoredDbPayload {
   bytes: Uint8Array;
@@ -68,8 +70,48 @@ export async function clearDbFromIndexedDb(): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = idb.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(ACTIVE_KEY);
+      tx.objectStore(STORE_NAME).delete(FINANCE_BUNDLE_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to clear DB from IndexedDB'));
+    });
+  } finally {
+    idb.close();
+  }
+}
+
+export async function saveEncryptedFinanceBundle(
+  bundle: EncryptedFinanceBundleRecord | null,
+): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const idb = await openIdb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(STORE_NAME, 'readwrite');
+      if (bundle) {
+        tx.objectStore(STORE_NAME).put(bundle, FINANCE_BUNDLE_KEY);
+      } else {
+        tx.objectStore(STORE_NAME).delete(FINANCE_BUNDLE_KEY);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to save encrypted finance bundle'));
+    });
+  } finally {
+    idb.close();
+  }
+}
+
+export async function loadEncryptedFinanceBundle(): Promise<EncryptedFinanceBundleRecord | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  const idb = await openIdb();
+  try {
+    return await new Promise<EncryptedFinanceBundleRecord | null>((resolve, reject) => {
+      const tx = idb.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(FINANCE_BUNDLE_KEY);
+      req.onsuccess = () => {
+        const res = req.result as EncryptedFinanceBundleRecord | undefined;
+        resolve(res && res.financeBundle ? res : null);
+      };
+      req.onerror = () => reject(req.error ?? new Error('Failed to load encrypted finance bundle'));
     });
   } finally {
     idb.close();

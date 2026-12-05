@@ -43,9 +43,15 @@ function matchesPrefixCategory(typeName: string, filter: PrefixFilter): boolean 
 
 export function GuideView({
   db,
+  canServerSync,
+  syncing,
+  onTriggerSync,
   onSelectDbFile,
 }: {
   db: Database;
+  canServerSync: boolean;
+  syncing: boolean;
+  onTriggerSync: () => void;
   onSelectDbFile: (file: File) => void;
 }) {
   const { t, lang } = useI18n();
@@ -117,7 +123,12 @@ export function GuideView({
   ];
 
   return (
-    <PullToRefreshBar onSelectDbFile={onSelectDbFile}>
+    <PullToRefreshBar
+      canServerSync={canServerSync}
+      syncing={syncing}
+      onTriggerSync={onTriggerSync}
+      onSelectDbFile={onSelectDbFile}
+    >
       <div className="stack-md">
         <div className="sticky-search-card stack-sm">
           <div className="segmented">

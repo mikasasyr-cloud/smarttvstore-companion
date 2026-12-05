@@ -6,20 +6,27 @@ import { formatMoney } from '../../db/decimal';
 import { getCustomerOrders } from '../../db/queries/orders';
 import { useI18n } from '../../i18n';
 import { formatDocStatus } from '../../i18n/labels';
+import { buildOrdersFromPayload } from '../../sync/financeAdapter';
+import type { CompanionFinancePayload } from '../../sync/types';
 
 export function FinanceOrdersSubView({
   db,
   expiryDays,
+  decryptedFinance,
 }: {
   db: Database;
   expiryDays: number;
+  decryptedFinance: CompanionFinancePayload | null;
 }) {
   const { t, lang } = useI18n();
   const [statusFilter, setStatusFilter] = useState<'active' | 'completed' | 'all'>('active');
 
   const orders = useMemo(
-    () => getCustomerOrders(db, { statusFilter, expiryDays }),
-    [db, statusFilter, expiryDays],
+    () =>
+      decryptedFinance
+        ? buildOrdersFromPayload(decryptedFinance, db, { statusFilter, expiryDays })
+        : getCustomerOrders(db, { statusFilter, expiryDays }),
+    [db, decryptedFinance, statusFilter, expiryDays],
   );
 
   return (

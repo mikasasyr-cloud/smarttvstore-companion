@@ -6,11 +6,19 @@ import { formatMoney } from '../../db/decimal';
 import { getPartyBalances } from '../../db/queries/parties';
 import { useI18n } from '../../i18n';
 import { formatPartyRole } from '../../i18n/labels';
+import { buildPartiesFromPayload } from '../../sync/financeAdapter';
+import type { CompanionFinancePayload } from '../../sync/types';
 import { useIsWideLayout } from '../../utils/mediaQuery';
 import { PartyDetailContent } from './PartyDetailContent';
 import { PartyDetailSheet } from './PartyDetailSheet';
 
-export function FinancePartiesSubView({ db }: { db: Database }) {
+export function FinancePartiesSubView({
+  db,
+  decryptedFinance,
+}: {
+  db: Database;
+  decryptedFinance: CompanionFinancePayload | null;
+}) {
   const { t, lang, dir } = useI18n();
   const isWide = useIsWideLayout();
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
@@ -20,8 +28,11 @@ export function FinancePartiesSubView({ db }: { db: Database }) {
   const [selectedPartyId, setSelectedPartyId] = useState<number | null>(null);
 
   const parties = useMemo(
-    () => getPartyBalances(db, { search, filter }),
-    [db, search, filter],
+    () =>
+      decryptedFinance
+        ? buildPartiesFromPayload(decryptedFinance, { search, filter })
+        : getPartyBalances(db, { search, filter }),
+    [db, decryptedFinance, search, filter],
   );
 
   return (
@@ -120,6 +131,7 @@ export function FinancePartiesSubView({ db }: { db: Database }) {
           <PartyDetailContent
             db={db}
             partyId={selectedPartyId}
+            decryptedFinance={decryptedFinance}
             showCloseButton={false}
           />
         </div>
@@ -129,6 +141,7 @@ export function FinancePartiesSubView({ db }: { db: Database }) {
         <PartyDetailSheet
           db={db}
           partyId={selectedPartyId}
+          decryptedFinance={decryptedFinance}
           onClose={() => setSelectedPartyId(null)}
         />
       )}

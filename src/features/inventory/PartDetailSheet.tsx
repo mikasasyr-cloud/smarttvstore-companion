@@ -1,22 +1,35 @@
 import type { Database } from 'sql.js';
+import type { UserRoleKind } from '../../db/types';
 import { PartDetailContent } from './PartDetailContent';
 
 interface PartDetailSheetProps {
   db: Database;
+  dbRevision: number;
   productId1: string | null;
   canViewCost: boolean;
+  userRole: UserRoleKind;
+  serverUrl: string;
+  authToken?: string;
+  decryptedPartCosts: Record<string, number> | null;
   onClose: () => void;
   onCopy: (text: string) => void;
   onSelectTv: (tvId: string) => void;
+  onStockAdjusted: (partId: string, newQuantity: number) => Promise<void>;
 }
 
 export function PartDetailSheet({
   db,
+  dbRevision,
   productId1,
   canViewCost,
+  userRole,
+  serverUrl,
+  authToken,
+  decryptedPartCosts,
   onClose,
   onCopy,
   onSelectTv,
+  onStockAdjusted,
 }: PartDetailSheetProps) {
   if (!productId1) return null;
 
@@ -26,12 +39,18 @@ export function PartDetailSheet({
         <div className="drag-handle" aria-hidden="true" />
         <PartDetailContent
           db={db}
+          dbRevision={dbRevision}
           productId1={productId1}
           canViewCost={canViewCost}
+          userRole={userRole}
+          serverUrl={serverUrl}
+          authToken={authToken}
+          decryptedPartCosts={decryptedPartCosts}
           showCloseButton
           onClose={onClose}
           onCopy={onCopy}
           onSelectTv={onSelectTv}
+          onStockAdjusted={onStockAdjusted}
         />
       </div>
     </div>

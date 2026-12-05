@@ -3,14 +3,18 @@ import { useRef } from 'react';
 import { Ltr } from '../../components/Ltr';
 import type { AuthSession, DbMetadata, StoreSettingsProfile } from '../../db/types';
 import { useI18n } from '../../i18n';
+import { hasActiveServerToken } from '../../security/sessionStore';
 import { getDbFileInputAccept } from '../../utils/filePicker';
 import { InstallAppCard } from './InstallAppCard';
 import { SecuritySettingsCard } from './SecuritySettingsCard';
+import { ServerSyncCard } from './ServerSyncCard';
 
 interface SettingsViewProps {
   metadata: DbMetadata;
   profile: StoreSettingsProfile;
   session: AuthSession;
+  syncing: boolean;
+  onSyncNow: () => void;
   onRequestUnlock: () => void;
   onLockNow: () => void;
   onSignOut: () => void;
@@ -22,6 +26,8 @@ export function SettingsView({
   metadata,
   profile,
   session,
+  syncing,
+  onSyncNow,
   onRequestUnlock,
   onLockNow,
   onSignOut,
@@ -34,6 +40,13 @@ export function SettingsView({
 
   return (
     <div className="stack-md">
+      <ServerSyncCard
+        hasActiveToken={hasActiveServerToken(session)}
+        syncing={syncing}
+        onSyncNow={onSyncNow}
+        onRequireServerLogin={onSignOut}
+      />
+
       <div className="card stack-sm">
         <h2 className="text-primary-title">{t.dbSummaryTitle}</h2>
         <div className="row-between">
@@ -74,7 +87,7 @@ export function SettingsView({
 
         <button
           type="button"
-          className="btn btn-primary"
+          className="btn"
           style={{ marginTop: '0.25rem' }}
           onClick={() => fileRef.current?.click()}
         >
