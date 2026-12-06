@@ -90,12 +90,14 @@ export function PartMetricsCard({
       </div>
 
       <div className="card stack-sm" style={{ background: 'var(--bg-surface)' }}>
-        <div className="row-between">
-          <span className="text-muted">{t.partId2Label}</span>
-          <strong className="mono-code">
-            <bdi dir="ltr">{part.productId2?.trim() || '—'}</bdi>
-          </strong>
-        </div>
+        {part.productId2?.trim() && (
+          <div className="row-between">
+            <span className="text-muted">{t.boardNumberLabel}</span>
+            <strong className="mono-code">
+              <bdi dir="ltr">{part.productId2.trim()}</bdi>
+            </strong>
+          </div>
+        )}
 
         <div className="row-between">
           <span className="text-muted">{t.specsLabel}</span>
@@ -123,20 +125,20 @@ export function PartMetricsCard({
         )}
 
         {part.note && (
-          <div className="spec-note-block">
-            <span className="text-muted">{t.notesLabel}: </span>
-            <span>
-              <bdi dir="auto">{part.note}</bdi>
-            </span>
+          <div className="spec-note-row">
+            <span className="text-muted">{t.notesLabel}</span>
+            <bdi dir="auto" className="spec-note-val">
+              {part.note}
+            </bdi>
           </div>
         )}
 
         {part.backstockNote && (
-          <div className="spec-note-block">
-            <span className="text-muted">{t.backstockNoteLabel}: </span>
-            <span>
-              <bdi dir="auto">{part.backstockNote}</bdi>
-            </span>
+          <div className="spec-note-row">
+            <span className="text-muted">{t.backstockNoteLabel}</span>
+            <bdi dir="auto" className="spec-note-val">
+              {part.backstockNote}
+            </bdi>
           </div>
         )}
       </div>

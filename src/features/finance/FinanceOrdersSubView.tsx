@@ -32,7 +32,7 @@ export function FinanceOrdersSubView({
   return (
     <div className="stack-md">
       <div className="card stack-sm">
-        <div className="segmented">
+        <div className="orders-filter-chips">
           {(
             [
               { id: 'active', label: t.ordersActive },
@@ -43,7 +43,8 @@ export function FinanceOrdersSubView({
             <button
               key={s.id}
               type="button"
-              className={`segmented-btn ${statusFilter === s.id ? 'active' : ''}`}
+              className={`chip ${statusFilter === s.id ? 'active' : ''}`}
+              style={{ padding: '0.42rem 0.9rem' }}
               onClick={() => setStatusFilter(s.id)}
             >
               {s.label}

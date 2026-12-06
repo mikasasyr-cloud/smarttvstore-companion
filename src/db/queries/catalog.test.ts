@@ -10,13 +10,8 @@ import {
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
 } from '../sqliteEngine';
-import {
-  compareSortIdNatural,
-  getInventoryStatusCounts,
-  getPartDetail,
-  getStockStatus,
-  searchParts,
-} from './inventory';
+import { compareSortIdNatural, getInventoryStatusCounts, getPartDetail, getStockStatus, searchParts } from './inventory';
+import { searchUnifiedCompatibility } from './compatSearch';
 import { createMockSchema, loadTestSqlJs, seedMockData } from './mockDb';
 import { getInventoryPartTypes, getMasterPrefixes } from './settings';
 import {
@@ -212,6 +207,25 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       low: 0,
       out: 0,
     });
+
+    // Unified Compatibility Search by Panel, TV model, and T-CON
+    db.run(`UPDATE TvModels SET TCon = 'TCON-6870C' WHERE TvId = 'SAE-001'`);
+    expect(searchUnifiedCompatibility(db, '')).toEqual({ tvs: [], panels: [], parts: [] });
+
+    const byPanel = searchUnifiedCompatibility(db, 'CY-GK043HGEV1H');
+    expect(byPanel.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
+    expect(byPanel.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
+    expect(byPanel.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
+
+    const byTv = searchUnifiedCompatibility(db, 'UA43KU7000');
+    expect(byTv.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
+    expect(byTv.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
+    expect(byTv.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
+
+    const byTcon = searchUnifiedCompatibility(db, 'TCON-6870C');
+    expect(byTcon.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
+    expect(byTcon.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
+    expect(byTcon.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
 
     db.close();
   });

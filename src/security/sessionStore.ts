@@ -19,9 +19,7 @@ function getLocalStorage(): Storage | null {
   }
 }
 
-export function loadAuthSession(): AuthSession | null {
-  if (getReauthOnReopen()) return null;
-  const raw = getSessionStorage()?.getItem(SESSION_KEY);
+function parseStoredSession(raw: string | null): AuthSession | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<AuthSession>;
@@ -39,14 +37,30 @@ export function loadAuthSession(): AuthSession | null {
   }
 }
 
+export function loadAuthSession(): AuthSession | null {
+  if (getReauthOnReopen()) return null;
+  const local = getLocalStorage();
+  const fromLocal = parseStoredSession(local?.getItem(SESSION_KEY) ?? null);
+  if (fromLocal) return fromLocal;
+
+  const legacy = parseStoredSession(getSessionStorage()?.getItem(SESSION_KEY) ?? null);
+  if (legacy && local) {
+    local.setItem(SESSION_KEY, JSON.stringify(legacy));
+    getSessionStorage()?.removeItem(SESSION_KEY);
+  }
+  return legacy;
+}
+
 export function saveAuthSession(session: AuthSession | null): void {
-  const storage = getSessionStorage();
-  if (!storage) return;
+  const local = getLocalStorage();
+  const legacySession = getSessionStorage();
   if (!session) {
-    storage.removeItem(SESSION_KEY);
+    local?.removeItem(SESSION_KEY);
+    legacySession?.removeItem(SESSION_KEY);
     return;
   }
-  storage.setItem(SESSION_KEY, JSON.stringify(session));
+  local?.setItem(SESSION_KEY, JSON.stringify(session));
+  legacySession?.removeItem(SESSION_KEY);
 }
 
 export function hasActiveServerToken(session: AuthSession | null): boolean {

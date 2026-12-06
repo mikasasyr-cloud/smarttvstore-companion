@@ -1,15 +1,26 @@
-import { AlertTriangle, MapPin, Phone, RefreshCw, Trash2 } from 'lucide-react';
-import { useRef } from 'react';
+import type { Database } from 'sql.js';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  MapPin,
+  Phone,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import type { AuthSession, DbMetadata, StoreSettingsProfile } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { hasActiveServerToken } from '../../security/sessionStore';
 import { getDbFileInputAccept } from '../../utils/filePicker';
+import { ConfirmDeleteDbModal } from './ConfirmDeleteDbModal';
 import { InstallAppCard } from './InstallAppCard';
 import { SecuritySettingsCard } from './SecuritySettingsCard';
 import { ServerSyncCard } from './ServerSyncCard';
 
 interface SettingsViewProps {
+  db: Database;
   metadata: DbMetadata;
   profile: StoreSettingsProfile;
   session: AuthSession;
@@ -23,6 +34,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({
+  db,
   metadata,
   profile,
   session,
@@ -36,7 +48,10 @@ export function SettingsView({
 }: SettingsViewProps) {
   const { t, lang, setLang } = useI18n();
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const sizeMb = (metadata.fileSizeBytes / (1024 * 1024)).toFixed(2);
+  const isAdmin = session.role === 'Admin';
 
   return (
     <div className="stack-md">
@@ -146,27 +161,50 @@ export function SettingsView({
 
       <InstallAppCard />
 
-      <div className="card danger-zone stack-sm">
-        <div className="row-wrap" style={{ gap: '0.45rem', color: 'var(--danger-text)' }}>
-          <AlertTriangle size={18} />
-          <h2 className="text-primary-title">{t.dangerZoneTitle}</h2>
+      {isAdmin && (
+        <div className="card stack-sm">
+          <button
+            type="button"
+            className="btn row-between"
+            style={{ width: '100%', justifyContent: 'space-between' }}
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((v) => !v)}
+          >
+            <span style={{ fontWeight: 700 }}>{t.advancedSettingsTitle}</span>
+            {advancedOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+          </button>
+
+          {advancedOpen && (
+            <div className="card danger-zone stack-sm">
+              <div className="row-wrap" style={{ gap: '0.45rem', color: 'var(--danger-text)' }}>
+                <AlertTriangle size={18} />
+                <h2 className="text-primary-title">{t.dangerZoneTitle}</h2>
+              </div>
+              <p className="text-muted" style={{ margin: 0, color: 'var(--danger-text)' }}>
+                {t.dangerZoneDesc}
+              </p>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => setDeleteModalOpen(true)}
+              >
+                <Trash2 size={16} />
+                <span>{t.removeDbBtn}</span>
+              </button>
+            </div>
+          )}
         </div>
-        <p className="text-muted" style={{ margin: 0, color: 'var(--danger-text)' }}>
-          {t.dangerZoneDesc}
-        </p>
-        <button
-          type="button"
-          className="btn btn-danger"
-          onClick={() => {
-            if (window.confirm(t.removeDbConfirm)) {
-              onClearDb();
-            }
-          }}
-        >
-          <Trash2 size={16} />
-          <span>{t.removeDbBtn}</span>
-        </button>
-      </div>
+      )}
+
+      {isAdmin && (
+        <ConfirmDeleteDbModal
+          open={deleteModalOpen}
+          db={db}
+          adminUserName={session.userName}
+          onClose={() => setDeleteModalOpen(false)}
+          onConfirmDelete={onClearDb}
+        />
+      )}
     </div>
   );
 }

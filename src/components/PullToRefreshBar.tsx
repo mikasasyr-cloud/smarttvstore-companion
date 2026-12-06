@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { getDbFileInputAccept } from '../utils/filePicker';
 
@@ -23,20 +23,50 @@ export function PullToRefreshBar({
   const startYRef = useRef<number | null>(null);
   const [revealed, setRevealed] = useState(false);
 
+  useEffect(() => {
+    if (syncing) setRevealed(false);
+  }, [syncing]);
+
+  useEffect(() => {
+    if (!revealed) return;
+    function handleScrollReset() {
+      if (window.scrollY > 12) {
+        setRevealed(false);
+      }
+    }
+    window.addEventListener('scroll', handleScrollReset, { passive: true });
+    const timer = window.setTimeout(() => setRevealed(false), 5000);
+    return () => {
+      window.removeEventListener('scroll', handleScrollReset);
+      window.clearTimeout(timer);
+    };
+  }, [revealed]);
+
   return (
     <div
+      onFocusCapture={() => {
+        if (revealed) setRevealed(false);
+      }}
+      onInputCapture={() => {
+        if (revealed) setRevealed(false);
+      }}
       onTouchStart={(e) => {
-        if (window.scrollY <= 2) {
-          startYRef.current = e.touches[0]?.clientY ?? null;
-        } else {
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest('input, textarea, select, .chip-scroll, .modal-sheet') ||
+          window.scrollY > 2
+        ) {
           startYRef.current = null;
+          return;
         }
+        startYRef.current = e.touches[0]?.clientY ?? null;
       }}
       onTouchMove={(e) => {
-        if (startYRef.current === null) return;
+        if (startYRef.current === null || window.scrollY > 2) return;
         const currY = e.touches[0]?.clientY ?? 0;
-        if (currY - startYRef.current > 65) {
+        if (currY - startYRef.current > 85) {
           setRevealed(true);
+          startYRef.current = null;
         }
       }}
       onTouchEnd={() => {
@@ -86,7 +116,10 @@ export function PullToRefreshBar({
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => fileRef.current?.click()}
+                onClick={() => {
+                  setRevealed(false);
+                  fileRef.current?.click();
+                }}
               >
                 <RefreshCw size={15} />
                 <span>{t.updateDbBtn}</span>

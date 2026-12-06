@@ -6,7 +6,7 @@ interface SearchFirstEmptyStateProps {
   prompt: string;
   availableCount: number;
   unitLabel: string;
-  onShowAll: () => void;
+  onShowAll?: () => void;
 }
 
 export function SearchFirstEmptyState({
@@ -47,14 +47,16 @@ export function SearchFirstEmptyState({
         {t.availableToSearchPrefix}: <Ltr>{availableCount.toLocaleString()}</Ltr> {unitLabel}
       </div>
 
-      <button
-        type="button"
-        className="btn btn-sm"
-        style={{ borderStyle: 'dashed', color: 'var(--accent)' }}
-        onClick={onShowAll}
-      >
-        {t.showAllBtn}
-      </button>
+      {onShowAll && (
+        <button
+          type="button"
+          className="btn btn-sm"
+          style={{ borderStyle: 'dashed', color: 'var(--accent)' }}
+          onClick={onShowAll}
+        >
+          {t.showAllBtn}
+        </button>
+      )}
     </div>
   );
 }

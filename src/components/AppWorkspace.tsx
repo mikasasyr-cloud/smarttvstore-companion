@@ -142,6 +142,7 @@ export function AppWorkspace({
 
   return (
     <SettingsView
+      db={db}
       metadata={metadata}
       profile={profile}
       session={session}

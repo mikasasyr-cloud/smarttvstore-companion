@@ -89,7 +89,7 @@ export interface Translations {
   locationLabel: string;
   sortIdLabel: string;
   partTypeLabel: string;
-  partId2Label: string;
+  boardNumberLabel: string;
   specsLabel: string;
   portLayoutLabel: string;
   ledLayoutLabel: string;
@@ -101,14 +101,16 @@ export interface Translations {
   openDrivePhoto: string;
   closeLabel: string;
   tabTvModels: string;
-  tabCompareTvs: string;
+  tabCompatSearch: string;
   tabPanelInfo: string;
   searchTvPlaceholder: string;
   searchPanelPlaceholder: string;
+  searchCompatPlaceholder: string;
+  searchFirstCompatPrompt: string;
+  compatBadgeTv: string;
+  compatBadgePanel: string;
+  compatBadgePart: string;
   unnamedTvBadge: string;
-  selectTvA: string;
-  selectTvB: string;
-  compareField: string;
   brandLabel: string;
   sizeLabel: string;
   displayTypeLabel: string;
@@ -119,6 +121,7 @@ export interface Translations {
   powerBoardLabel: string;
   tConLabel: string;
   linkedPartsLabel: string;
+  panelId2Label: string;
   stickerIdLabel: string;
   resolutionLabel: string;
   connectorTypeLabel: string;
@@ -248,4 +251,11 @@ export interface Translations {
   adjustNotePlaceholder: string;
   confirmDeductPrefix: string;
   confirmAddPrefix: string;
+  financeVisibleShort: string;
+  advancedSettingsTitle: string;
+  deleteDbPasswordPrompt: string;
+  verifyPasswordBtn: string;
+  passwordVerifiedLabel: string;
+  confirmDeleteFinalBtn: string;
+  wrongAdminPasswordError: string;
 }

@@ -31,11 +31,6 @@ export function TopBar({
   const isAdmin = session.role === 'Admin';
   const effectiveSyncIso = lastSyncCheckedAt || metadata.importedAtIso;
   const relTime = formatRelativeTime(effectiveSyncIso, t);
-  const adminBadgeLabel = session.isPrivacyLocked
-    ? t.customerView
-    : hasDecryptedFinance
-      ? t.ownerFinanceVisibleBadge
-      : t.ownerView;
 
   return (
     <header className="top-bar">
@@ -52,7 +47,16 @@ export function TopBar({
             }`}
           >
             <ShieldCheck size={12} />
-            <span>{isAdmin ? adminBadgeLabel : formatUserRole(session.role, t)}</span>
+            <span>
+              {isAdmin
+                ? session.isPrivacyLocked
+                  ? t.customerView
+                  : t.ownerView
+                : formatUserRole(session.role, t)}
+            </span>
+            {isAdmin && !session.isPrivacyLocked && hasDecryptedFinance && (
+              <span className="hide-on-mobile"> · {t.financeVisibleShort}</span>
+            )}
           </span>
 
           <span className="header-status-pill">

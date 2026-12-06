@@ -37,7 +37,10 @@ async function fetchWithTimeout(
   }
 }
 
-async function parseApiError(res: Response): Promise<SyncApiError> {
+async function parseApiError(res: Response, clearSessionOn401 = false): Promise<SyncApiError> {
+  if (clearSessionOn401 && res.status === 401 && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('stvs:unauthorized'));
+  }
   try {
     const body = (await res.json()) as Partial<ApiErrorShape>;
     return new SyncApiError(
@@ -147,7 +150,7 @@ export async function downloadSanitizedDb(
         etag: res.headers.get('ETag') ?? cleanEtag ?? '',
       };
     }
-    if (!res.ok) throw await parseApiError(res);
+    if (!res.ok) throw await parseApiError(res, true);
     return {
       status: 'downloaded',
       bytes: new Uint8Array(await res.arrayBuffer()),
@@ -178,7 +181,7 @@ export async function fetchEncryptedFinanceBundle(
       },
       15000,
     );
-    if (!res.ok) throw await parseApiError(res);
+    if (!res.ok) throw await parseApiError(res, true);
     return (await res.json()) as EncryptedFinanceBundleRecord;
   } catch (err) {
     if (err instanceof SyncApiError) throw err;
@@ -205,7 +208,7 @@ export async function adjustPartStockOnServer(
       },
       10000,
     );
-    if (!res.ok) throw await parseApiError(res);
+    if (!res.ok) throw await parseApiError(res, true);
     return (await res.json()) as StockAdjustResponse;
   } catch (err) {
     if (err instanceof SyncApiError) throw err;

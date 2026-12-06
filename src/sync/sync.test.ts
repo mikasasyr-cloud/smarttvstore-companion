@@ -4,6 +4,11 @@ import {
   formatStockAdjustReason,
   getPresetsForMode,
 } from '../features/inventory/stockAdjustReasons';
+import {
+  hasActiveServerToken,
+  loadAuthSession,
+  saveAuthSession,
+} from '../security/sessionStore';
 import { decryptFinanceEnvelope } from './financeCrypto';
 import {
   adjustPartStockOnServer,
@@ -244,5 +249,30 @@ describe('Phase 2B Sync, AES-256-GCM Finance Decryption, and Stock Adjust', () =
     setSyncDbEtag('"cmp-2222"');
     clearSyncDbEtag();
     expect(getSyncDbEtag()).toBe('');
+  });
+
+  it('persists sync auth session and token in localStorage across reloads', () => {
+    const localMap = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => localMap.get(k) ?? null,
+      setItem: (k: string, v: string) => localMap.set(k, v),
+      removeItem: (k: string) => localMap.delete(k),
+    });
+
+    const futureIso = new Date(Date.now() + 3600_000).toISOString();
+    saveAuthSession({
+      userName: 'admin',
+      role: 'Admin',
+      isPrivacyLocked: false,
+      token: 'jwt-persisted-123',
+      tokenExpiresAtUtc: futureIso,
+    });
+
+    const loaded = loadAuthSession();
+    expect(loaded?.token).toBe('jwt-persisted-123');
+    expect(hasActiveServerToken(loaded)).toBe(true);
+
+    saveAuthSession(null);
+    expect(loadAuthSession()).toBeNull();
   });
 });

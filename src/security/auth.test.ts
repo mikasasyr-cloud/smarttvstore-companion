@@ -5,6 +5,7 @@ import { listAppUsers } from '../db/queries/users';
 import {
   authenticateAppUser,
   derivePbkdf2Sha256,
+  verifyAdminPasswordForDelete,
   verifyDesktopPbkdf2Password,
 } from './passwordVerifier';
 import { pbkdf2Sha256Fallback } from './pbkdf2';
@@ -80,6 +81,13 @@ describe('Desktop PBKDF2-SHA256 authentication & roles', () => {
 
     const disabledRes = await authenticateAppUser(db, 'olduser', 'StoreTest#Pass');
     expect(disabledRes).toEqual({ ok: false, reason: 'ACCOUNT_DISABLED' });
+
+    // Admin password verification gate for DB deletion
+    expect(await verifyAdminPasswordForDelete(db, 'manager', '')).toBe(false);
+    expect(await verifyAdminPasswordForDelete(db, 'manager', 'WrongPass')).toBe(false);
+    expect(await verifyAdminPasswordForDelete(db, 'staff1', 'StoreTest#Pass')).toBe(false);
+    expect(await verifyAdminPasswordForDelete(db, 'olduser', 'StoreTest#Pass')).toBe(false);
+    expect(await verifyAdminPasswordForDelete(db, 'manager', 'StoreTest#Pass')).toBe(true);
 
     db.close();
   });

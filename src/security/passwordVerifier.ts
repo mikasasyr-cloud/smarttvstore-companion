@@ -1,5 +1,5 @@
 import type { Database } from 'sql.js';
-import { getAppUserByName } from '../db/queries/users';
+import { getAppUserByName, listAppUsers } from '../db/queries/users';
 import type { AppUserRecord } from '../db/types';
 import { pbkdf2Sha256Fallback } from './pbkdf2';
 
@@ -122,4 +122,33 @@ export async function authenticateAppUser(
     return { ok: false, reason: 'INVALID_CREDENTIALS' };
   }
   return { ok: true, user };
+}
+
+export async function verifyAdminPasswordForDelete(
+  db: Database,
+  adminUserName: string,
+  password: string,
+): Promise<boolean> {
+  if (!password.trim()) return false;
+  const preferred = getAppUserByName(db, adminUserName);
+  if (preferred) {
+    if (preferred.userRole !== 'Admin' || preferred.isDisabled) {
+      return false;
+    }
+    return verifyDesktopPbkdf2Password(
+      password,
+      preferred.passwordHash,
+      preferred.passwordSalt,
+    );
+  }
+  const admins = listAppUsers(db).filter((u) => u.userRole === 'Admin' && !u.isDisabled);
+  for (const admin of admins) {
+    const ok = await verifyDesktopPbkdf2Password(
+      password,
+      admin.passwordHash,
+      admin.passwordSalt,
+    );
+    if (ok) return true;
+  }
+  return false;
 }

@@ -33,7 +33,7 @@ export function PanelDetailSheet({
   const specs: [string, string | number | null][] = [
     [t.brandLabel, panel.brand],
     [t.sizeLabel, panel.size],
-    [t.partId2Label, panel.panelId2],
+    [t.panelId2Label, panel.panelId2],
     [t.stickerIdLabel, panel.stickerId],
     [t.resolutionLabel, panel.resolution],
     [t.connectorTypeLabel, panel.connectorType],

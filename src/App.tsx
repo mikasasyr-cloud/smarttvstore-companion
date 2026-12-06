@@ -99,6 +99,14 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [session, updateSession]);
 
+  useEffect(() => {
+    function handleUnauthorized() {
+      updateSession(null);
+    }
+    window.addEventListener('stvs:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('stvs:unauthorized', handleUnauthorized);
+  }, [updateSession]);
+
   const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db, dbRevision]);
   const serverUrl = getSyncServerUrl();
   const canServerSync = Boolean(serverUrl && hasActiveServerToken(session));
