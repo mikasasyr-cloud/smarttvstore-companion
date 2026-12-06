@@ -119,18 +119,40 @@ export async function loginWithSyncServer(
   }
 }
 
-export async function downloadSanitizedDb(rawUrl: string, token: string): Promise<Uint8Array> {
+export type DownloadDbResult =
+  | { status: 'not_modified'; etag: string }
+  | { status: 'downloaded'; bytes: Uint8Array; etag: string | null };
+
+export async function downloadSanitizedDb(
+  rawUrl: string,
+  token: string,
+  ifNoneMatch?: string,
+): Promise<DownloadDbResult> {
   const baseUrl = normalizeServerUrl(rawUrl);
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  const cleanEtag = ifNoneMatch?.trim();
+  if (cleanEtag) {
+    headers['If-None-Match'] = cleanEtag;
+  }
+
   try {
     const res = await fetchWithTimeout(
       `${baseUrl}/api/companion/sync/db`,
-      {
-        headers: { Authorization: `Bearer ${token}` },
-      },
+      { headers },
       25000,
     );
+    if (res.status === 304) {
+      return {
+        status: 'not_modified',
+        etag: res.headers.get('ETag') ?? cleanEtag ?? '',
+      };
+    }
     if (!res.ok) throw await parseApiError(res);
-    return new Uint8Array(await res.arrayBuffer());
+    return {
+      status: 'downloaded',
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      etag: res.headers.get('ETag'),
+    };
   } catch (err) {
     if (err instanceof SyncApiError) throw err;
     throw buildNetworkError(baseUrl);

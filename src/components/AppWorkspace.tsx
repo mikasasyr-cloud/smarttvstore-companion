@@ -18,6 +18,7 @@ interface AppWorkspaceProps {
   serverUrl: string;
   canServerSync: boolean;
   syncing: boolean;
+  lastSyncIso: string;
   decryptedFinance: CompanionFinancePayload | null;
   hasCachedEncryptedFinance: boolean;
   jumpTvId: string | null;
@@ -44,6 +45,7 @@ export function AppWorkspace({
   serverUrl,
   canServerSync,
   syncing,
+  lastSyncIso,
   decryptedFinance,
   hasCachedEncryptedFinance,
   jumpTvId,
@@ -75,6 +77,7 @@ export function AppWorkspace({
         decryptedPartCosts={decryptedPartCosts}
         canServerSync={canServerSync}
         syncing={syncing}
+        lastSyncIso={lastSyncIso}
         onTriggerSync={onTriggerSync}
         onCopy={onCopy}
         onJumpToTv={onJumpToTv}

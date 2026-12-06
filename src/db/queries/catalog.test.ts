@@ -10,7 +10,13 @@ import {
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
 } from '../sqliteEngine';
-import { compareSortIdNatural, getPartDetail, getStockStatus, searchParts } from './inventory';
+import {
+  compareSortIdNatural,
+  getInventoryStatusCounts,
+  getPartDetail,
+  getStockStatus,
+  searchParts,
+} from './inventory';
 import { createMockSchema, loadTestSqlJs, seedMockData } from './mockDb';
 import { getInventoryPartTypes, getMasterPrefixes } from './settings';
 import {
@@ -193,6 +199,18 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       partsTotal: 2,
       tvsTotal: 3,
       panelsTotal: 1,
+    });
+    expect(getInventoryStatusCounts(db, '', 'ALL')).toEqual({
+      all: 2,
+      inStock: 1,
+      low: 0,
+      out: 1,
+    });
+    expect(getInventoryStatusCounts(db, 'UA43KU7000', 'ALL')).toEqual({
+      all: 1,
+      inStock: 1,
+      low: 0,
+      out: 0,
     });
 
     db.close();

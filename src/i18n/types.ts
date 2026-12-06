@@ -232,4 +232,20 @@ export interface Translations {
   defaultAdjustReason: string;
   adjustReasonPlaceholder: string;
   stockAdjustedToast: string;
+  syncedBadgePrefix: string;
+  ownerFinanceVisibleBadge: string;
+  enablePrivacyPill: string;
+  alreadyUpToDateToast: string;
+  matchedSearchBadge: string;
+  stockStatusAllPill: string;
+  stockStatusInStockPill: string;
+  stockStatusLowPill: string;
+  stockStatusOutPill: string;
+  adjustModeDeduct: string;
+  adjustModeAdd: string;
+  adjustWillOutWarning: string;
+  adjustPreviewLabel: string;
+  adjustNotePlaceholder: string;
+  confirmDeductPrefix: string;
+  confirmAddPrefix: string;
 }

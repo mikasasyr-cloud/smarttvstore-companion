@@ -1,10 +1,9 @@
 import type { Database } from 'sql.js';
-import { Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { PullToRefreshBar } from '../../components/PullToRefreshBar';
 import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
-import { searchParts } from '../../db/queries/inventory';
+import { getInventoryStatusCounts, searchParts } from '../../db/queries/inventory';
 import { getInventoryPartTypes } from '../../db/queries/settings';
 import { getSearchableTotals, shouldShowInventoryResults } from '../../db/searchPolicy';
 import type {
@@ -16,7 +15,7 @@ import type {
 import { useI18n } from '../../i18n';
 import { useIsWideLayout } from '../../utils/mediaQuery';
 import { FilterBottomSheet } from './FilterBottomSheet';
-import { InventoryChipsBar } from './InventoryChipsBar';
+import { InventoryFilterHeader } from './InventoryFilterHeader';
 import { InventoryRow } from './InventoryRow';
 import { PartDetailContent } from './PartDetailContent';
 import { PartDetailSheet } from './PartDetailSheet';
@@ -33,6 +32,7 @@ interface InventoryViewProps {
   decryptedPartCosts: Record<string, number> | null;
   canServerSync: boolean;
   syncing: boolean;
+  lastSyncIso: string;
   onTriggerSync: () => void;
   onCopy: (text: string) => void;
   onJumpToTv: (tvId: string) => void;
@@ -50,6 +50,7 @@ export function InventoryView({
   decryptedPartCosts,
   canServerSync,
   syncing,
+  lastSyncIso,
   onTriggerSync,
   onCopy,
   onJumpToTv,
@@ -84,6 +85,10 @@ export function InventoryView({
 
   const partTypes = useMemo(() => getInventoryPartTypes(db), [db, dbRevision]);
   const totals = useMemo(() => getSearchableTotals(db), [db, dbRevision]);
+  const statusCounts = useMemo(
+    () => getInventoryStatusCounts(db, debouncedSearch, typeFilter),
+    [db, dbRevision, debouncedSearch, typeFilter],
+  );
 
   const showResults = shouldShowInventoryResults({
     debouncedSearch,
@@ -113,13 +118,6 @@ export function InventoryView({
     (typeFilter !== 'ALL' ? 1 : 0) +
     (sortMode !== 'sortIdAsc' ? 1 : 0);
 
-  const sortLabelMap: Record<InventorySortMode, string> = {
-    sortIdAsc: t.sortSortIdAsc,
-    newest: t.sortNewest,
-    qty_desc: t.sortQtyDesc,
-    qty_asc: t.sortQtyAsc,
-  };
-
   return (
     <PullToRefreshBar
       canServerSync={canServerSync}
@@ -129,75 +127,35 @@ export function InventoryView({
     >
       <div className="split-layout">
         <div className="stack-md">
-          <div className="sticky-search-card stack-sm">
-            <div className="search-row">
-              <div className="search-input-wrap">
-                <span className="search-input-icon">
-                  <Search size={17} />
-                </span>
-                <input
-                  type="search"
-                  dir="auto"
-                  className="input search-input-padded"
-                  value={searchInput}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    setSearchInput(nextVal);
-                    if (!nextVal.trim()) {
-                      setDebouncedSearch('');
-                      setShowAllOverride(false);
-                    }
-                  }}
-                  placeholder={t.searchPartsPlaceholder}
-                />
-              </div>
-
-              <button
-                type="button"
-                className="btn filter-btn"
-                aria-label={t.filtersTitle}
-                onClick={() => setFilterOpen(true)}
-              >
-                <SlidersHorizontal size={17} />
-                {activeFilterCount > 0 && (
-                  <span className="filter-count-badge">
-                    <Ltr>{activeFilterCount}</Ltr>
-                  </span>
-                )}
-              </button>
-            </div>
-
-            <InventoryChipsBar
-              partTypes={partTypes}
-              typeFilter={typeFilter}
-              stockFilter={stockFilter}
-              onSelectType={(typeName) => {
-                setTypeFilter(typeName);
-                setLimit(PAGE_SIZE);
-              }}
-              onClearStock={() => {
-                setStockFilter('all');
-                setLimit(PAGE_SIZE);
-              }}
-            />
-
-            <div className="row-between text-muted" style={{ fontSize: '0.8rem' }}>
-              <span>
-                {showResults ? (
-                  <>
-                    <Ltr>{totalCount.toLocaleString()}</Ltr> {t.resultsCount}
-                  </>
-                ) : (
-                  <>
-                    {t.availableToSearchPrefix}: <Ltr>{totals.partsTotal.toLocaleString()}</Ltr>
-                  </>
-                )}
-              </span>
-              <span>
-                {t.sortOrderLabel}: {sortLabelMap[sortMode]} · {t.sortCompactMeta}
-              </span>
-            </div>
-          </div>
+          <InventoryFilterHeader
+            searchInput={searchInput}
+            typeFilter={typeFilter}
+            stockFilter={stockFilter}
+            sortMode={sortMode}
+            partTypes={partTypes}
+            statusCounts={statusCounts}
+            showResults={showResults}
+            totalCount={totalCount}
+            partsTotal={totals.partsTotal}
+            activeFilterCount={activeFilterCount}
+            lastSyncIso={lastSyncIso}
+            onSearchChange={(nextVal) => {
+              setSearchInput(nextVal);
+              if (!nextVal.trim()) {
+                setDebouncedSearch('');
+                setShowAllOverride(false);
+              }
+            }}
+            onSelectType={(typeName) => {
+              setTypeFilter(typeName);
+              setLimit(PAGE_SIZE);
+            }}
+            onSelectStock={(mode) => {
+              setStockFilter(mode);
+              setLimit(PAGE_SIZE);
+            }}
+            onOpenFilterModal={() => setFilterOpen(true)}
+          />
 
           {!showResults ? (
             <SearchFirstEmptyState
@@ -239,6 +197,7 @@ export function InventoryView({
               db={db}
               dbRevision={dbRevision}
               productId1={selectedPartId}
+              searchQuery={debouncedSearch}
               canViewCost={canViewCost}
               userRole={userRole}
               serverUrl={serverUrl}
@@ -258,6 +217,7 @@ export function InventoryView({
           db={db}
           dbRevision={dbRevision}
           productId1={selectedPartId}
+          searchQuery={debouncedSearch}
           canViewCost={canViewCost}
           userRole={userRole}
           serverUrl={serverUrl}

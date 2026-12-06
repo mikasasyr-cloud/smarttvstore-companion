@@ -1,12 +1,16 @@
-import { Edit3, Minus, Plus, WifiOff } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowDownCircle, ArrowUpCircle, Minus, Plus, WifiOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { adjustPartStockOnServer, SyncApiError } from '../../sync/syncClient';
+import {
+  canUserSeeStockAdjust,
+  formatStockAdjustReason,
+  getPresetsForMode,
+  type StockAdjustMode,
+} from './stockAdjustReasons';
 
-export function canUserSeeStockAdjust(role: UserRoleKind): boolean {
-  return role === 'Admin' || role === 'Operator';
-}
+export { canUserSeeStockAdjust };
 
 interface StockAdjustBarProps {
   partId: string;
@@ -26,11 +30,20 @@ export function StockAdjustBar({
   onStockAdjusted,
 }: StockAdjustBarProps) {
   const { t, lang } = useI18n();
+  const [mode, setMode] = useState<StockAdjustMode>('deduct');
+  const [amount, setAmount] = useState(1);
+  const [selectedPresetId, setSelectedPresetId] = useState(getPresetsForMode('deduct')[0].id);
+  const [noteInput, setNoteInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [showCustom, setShowCustom] = useState(false);
-  const [deltaInput, setDeltaInput] = useState('-1');
-  const [reasonInput, setReasonInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMode('deduct');
+    setAmount(1);
+    setSelectedPresetId(getPresetsForMode('deduct')[0].id);
+    setNoteInput('');
+    setErrorMsg(null);
+  }, [partId]);
 
   if (!canUserSeeStockAdjust(userRole)) return null;
 
@@ -39,7 +52,7 @@ export function StockAdjustBar({
     return (
       <div
         className="card row-wrap text-muted"
-        style={{ padding: '0.6rem 0.75rem', background: 'var(--bg-surface)', gap: '0.45rem' }}
+        style={{ padding: '0.65rem 0.8rem', background: 'var(--bg-surface)', gap: '0.45rem' }}
       >
         <WifiOff size={15} />
         <span>{t.adjustOfflineHint}</span>
@@ -47,25 +60,40 @@ export function StockAdjustBar({
     );
   }
 
-  async function submitDelta(delta: number, customReason?: string) {
-    if (busy || !authToken || !Number.isInteger(delta) || delta === 0) return;
-    if (currentQty + delta < 0) {
-      setErrorMsg(t.negativeQtyError);
+  const presets = getPresetsForMode(mode);
+  const activePreset = presets.find((p) => p.id === selectedPresetId) ?? presets[0];
+  const validAmount = Number.isInteger(amount) && amount >= 1 ? amount : 1;
+  const delta = mode === 'deduct' ? -validAmount : validAmount;
+  const resultingQty = currentQty + delta;
+  const isNegativeResult = resultingQty < 0;
+  const isZeroWarning = mode === 'deduct' && resultingQty === 0;
+  const arrow = lang === 'ar' ? '←' : '→';
+  const transitionText = `${currentQty} ${arrow} ${resultingQty}`;
+
+  function handleModeChange(nextMode: StockAdjustMode) {
+    setMode(nextMode);
+    setSelectedPresetId(getPresetsForMode(nextMode)[0].id);
+    setErrorMsg(null);
+  }
+
+  async function handleConfirm() {
+    if (busy || !authToken || isNegativeResult) {
+      if (isNegativeResult) setErrorMsg(t.negativeQtyError);
       return;
     }
 
     setBusy(true);
     setErrorMsg(null);
     try {
-      const reason = (customReason ?? '').trim() || t.defaultAdjustReason;
+      const reason = formatStockAdjustReason(activePreset.canonicalAr, noteInput);
       const res = await adjustPartStockOnServer(serverUrl, authToken, {
         partId,
         delta,
         reason,
       });
       await onStockAdjusted(res.partId, res.newQuantity);
-      setShowCustom(false);
-      setReasonInput('');
+      setAmount(1);
+      setNoteInput('');
     } catch (err) {
       if (err instanceof SyncApiError) {
         setErrorMsg(lang === 'ar' ? err.messageAr : err.messageEn);
@@ -78,42 +106,106 @@ export function StockAdjustBar({
   }
 
   return (
-    <div className="card stack-sm" style={{ padding: '0.7rem 0.85rem', background: 'var(--bg-surface)' }}>
-      <div className="row-between">
-        <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>{t.stockAdjustTitle}</span>
-        <div className="row-wrap">
+    <div className="card stock-adjust-card stack-sm">
+      <div className="segmented">
+        <button
+          type="button"
+          className={`segmented-btn row-wrap ${mode === 'deduct' ? 'active' : ''}`}
+          style={{ justifyContent: 'center', gap: '0.35rem' }}
+          onClick={() => handleModeChange('deduct')}
+        >
+          <ArrowDownCircle size={15} />
+          <span>{t.adjustModeDeduct}</span>
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn row-wrap ${mode === 'add' ? 'active' : ''}`}
+          style={{ justifyContent: 'center', gap: '0.35rem' }}
+          onClick={() => handleModeChange('add')}
+        >
+          <ArrowUpCircle size={15} />
+          <span>{t.adjustModeAdd}</span>
+        </button>
+      </div>
+
+      <div className="stock-stepper-row">
+        <div className="stock-stepper">
           <button
             type="button"
-            className="btn btn-sm"
-            disabled={busy || currentQty < 1}
-            onClick={() => void submitDelta(-1)}
-          >
-            <Minus size={15} />
-            <bdi dir="ltr">1</bdi>
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-primary"
-            disabled={busy}
-            onClick={() => void submitDelta(1)}
-          >
-            <Plus size={15} />
-            <bdi dir="ltr">1</bdi>
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={busy}
+            className="btn btn-sm stepper-btn"
+            aria-label="-"
+            disabled={busy || validAmount <= 1}
             onClick={() => {
-              setShowCustom((v) => !v);
+              setAmount((v) => Math.max(1, v - 1));
               setErrorMsg(null);
             }}
           >
-            <Edit3 size={14} />
-            <span>{t.customAdjustBtn}</span>
+            <Minus size={15} />
+          </button>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            dir="ltr"
+            className="stepper-input mono-code"
+            value={amount}
+            onChange={(e) => {
+              const parsed = Number.parseInt(e.target.value, 10);
+              setAmount(Number.isFinite(parsed) && parsed >= 1 ? parsed : 1);
+              setErrorMsg(null);
+            }}
+          />
+          <button
+            type="button"
+            className="btn btn-sm stepper-btn"
+            aria-label="+"
+            disabled={busy}
+            onClick={() => {
+              setAmount((v) => v + 1);
+              setErrorMsg(null);
+            }}
+          >
+            <Plus size={15} />
           </button>
         </div>
+
+        <div
+          className={`stock-preview-line ${
+            isNegativeResult || isZeroWarning ? 'qty-out' : mode === 'add' ? 'qty-in-stock' : ''
+          }`}
+        >
+          <span>
+            {t.adjustPreviewLabel}: <bdi dir="ltr">{transitionText}</bdi>
+          </span>
+          {isZeroWarning && <span> · {t.adjustWillOutWarning}</span>}
+          {isNegativeResult && <span> · {t.negativeQtyError}</span>}
+        </div>
       </div>
+
+      <div className="reason-pills-wrap">
+        {presets.map((preset) => (
+          <button
+            key={preset.id}
+            type="button"
+            className={`chip reason-pill ${activePreset.id === preset.id ? 'active' : ''}`}
+            disabled={busy}
+            onClick={() => setSelectedPresetId(preset.id)}
+          >
+            {lang === 'ar' ? preset.canonicalAr : preset.labelEn}
+          </button>
+        ))}
+      </div>
+
+      <input
+        type="text"
+        dir="auto"
+        className="input"
+        style={{ minHeight: '2.4rem', fontSize: '0.86rem' }}
+        value={noteInput}
+        onChange={(e) => setNoteInput(e.target.value)}
+        placeholder={t.adjustNotePlaceholder}
+        maxLength={120}
+      />
 
       {errorMsg && (
         <div className="badge badge-danger" style={{ whiteSpace: 'normal', padding: '0.45rem 0.65rem' }}>
@@ -121,47 +213,20 @@ export function StockAdjustBar({
         </div>
       )}
 
-      {showCustom && (
-        <form
-          className="stack-sm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const parsed = Number.parseInt(deltaInput, 10);
-            if (!Number.isInteger(parsed) || parsed === 0) {
-              setErrorMsg(t.invalidDeltaError);
-              return;
-            }
-            void submitDelta(parsed, reasonInput);
-          }}
+      <div className="stock-adjust-confirm-wrap">
+        <button
+          type="button"
+          className={`btn stock-confirm-btn ${
+            mode === 'add' ? 'stock-confirm-add' : 'stock-confirm-deduct'
+          }`}
+          disabled={busy || isNegativeResult}
+          onClick={() => void handleConfirm()}
         >
-          <div className="search-row">
-            <input
-              type="number"
-              dir="ltr"
-              className="input mono-code"
-              style={{ maxWidth: '7rem' }}
-              value={deltaInput}
-              onChange={(e) => {
-                setDeltaInput(e.target.value);
-                setErrorMsg(null);
-              }}
-              placeholder="-1"
-            />
-            <input
-              type="text"
-              dir="auto"
-              className="input"
-              value={reasonInput}
-              onChange={(e) => setReasonInput(e.target.value)}
-              placeholder={t.adjustReasonPlaceholder}
-              maxLength={120}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-            {busy ? t.syncingBtn : t.confirmBtn}
-          </button>
-        </form>
-      )}
+          {busy
+            ? t.syncingBtn
+            : `${mode === 'add' ? t.confirmAddPrefix : t.confirmDeductPrefix} · ${transitionText}`}
+        </button>
+      </div>
     </div>
   );
 }

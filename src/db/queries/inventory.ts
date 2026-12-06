@@ -68,26 +68,26 @@ function getOrderBySql(sortMode: InventorySortMode): string {
   }
 }
 
-export function searchParts(db: Database, params: InventorySearchParams): InventorySearchResult {
+export interface InventoryStatusCounts {
+  all: number;
+  inStock: number;
+  low: number;
+  out: number;
+}
+
+function buildInventoryBaseWhere(
+  search: string,
+  typeFilter: string,
+): { clauses: string[]; args: (string | number | null)[] } {
   const clauses: string[] = ['p.IsArchived = 0'];
   const args: (string | number | null)[] = [];
 
-  if (params.typeFilter && params.typeFilter !== 'ALL') {
-    clauses.push('LOWER(TRIM(COALESCE(p.Type, \'\'))) = LOWER(TRIM(?))');
-    args.push(params.typeFilter);
+  if (typeFilter && typeFilter !== 'ALL') {
+    clauses.push("LOWER(TRIM(COALESCE(p.Type, ''))) = LOWER(TRIM(?))");
+    args.push(typeFilter);
   }
 
-  if (params.stockFilter === 'in_stock') {
-    clauses.push('p.Quantity > 0');
-  } else if (params.stockFilter === 'low') {
-    clauses.push('p.Quantity BETWEEN 1 AND 2');
-  } else if (params.stockFilter === 'out') {
-    clauses.push('p.Quantity <= 0');
-  } else if (params.stockFilter === 'backstock') {
-    clauses.push('p.BackstockQty > 0');
-  }
-
-  const q = params.search.trim();
+  const q = search.trim();
   if (q) {
     const like = `%${q}%`;
     clauses.push(`(
@@ -114,6 +114,53 @@ export function searchParts(db: Database, params: InventorySearchParams): Invent
       )
     )`);
     for (let i = 0; i < 13; i++) args.push(like);
+  }
+
+  return { clauses, args };
+}
+
+export function getInventoryStatusCounts(
+  db: Database,
+  search: string,
+  typeFilter: string,
+): InventoryStatusCounts {
+  const { clauses, args } = buildInventoryBaseWhere(search, typeFilter);
+  const whereSql = clauses.join(' AND ');
+  const row = queryOne<{
+    allCount: number;
+    inStockCount: number;
+    lowCount: number;
+    outCount: number;
+  }>(
+    db,
+    `SELECT
+       COUNT(*) AS allCount,
+       COALESCE(SUM(CASE WHEN p.Quantity > 0 THEN 1 ELSE 0 END), 0) AS inStockCount,
+       COALESCE(SUM(CASE WHEN p.Quantity BETWEEN 1 AND 2 THEN 1 ELSE 0 END), 0) AS lowCount,
+       COALESCE(SUM(CASE WHEN p.Quantity <= 0 THEN 1 ELSE 0 END), 0) AS outCount
+     FROM ProductModels p
+     WHERE ${whereSql}`,
+    args,
+  );
+  return {
+    all: Number(row?.allCount ?? 0),
+    inStock: Number(row?.inStockCount ?? 0),
+    low: Number(row?.lowCount ?? 0),
+    out: Number(row?.outCount ?? 0),
+  };
+}
+
+export function searchParts(db: Database, params: InventorySearchParams): InventorySearchResult {
+  const { clauses, args } = buildInventoryBaseWhere(params.search, params.typeFilter);
+
+  if (params.stockFilter === 'in_stock') {
+    clauses.push('p.Quantity > 0');
+  } else if (params.stockFilter === 'low') {
+    clauses.push('p.Quantity BETWEEN 1 AND 2');
+  } else if (params.stockFilter === 'out') {
+    clauses.push('p.Quantity <= 0');
+  } else if (params.stockFilter === 'backstock') {
+    clauses.push('p.BackstockQty > 0');
   }
 
   const whereSql = clauses.join(' AND ');

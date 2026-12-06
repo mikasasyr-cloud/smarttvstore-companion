@@ -7,6 +7,7 @@ import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';
 import './styles/inventory.css';
+import './styles/stockAdjust.css';
 
 registerSW({ immediate: true });
 

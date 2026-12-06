@@ -1,3 +1,4 @@
+import { MapPin } from 'lucide-react';
 import { Ltr } from '../../components/Ltr';
 import { getStockStatus } from '../../db/queries/inventory';
 import type { ProductModel } from '../../db/types';
@@ -21,6 +22,9 @@ export function InventoryRow({ part, selected, onSelect }: InventoryRowProps) {
         : t.statusOut;
   const qtyClass =
     status === 'in_stock' ? 'qty-in-stock' : status === 'low' ? 'qty-low' : 'qty-out';
+  const dotClass =
+    status === 'in_stock' ? 'dot-in-stock' : status === 'low' ? 'dot-low' : 'dot-out';
+  const loc = part.location?.trim();
 
   return (
     <button
@@ -34,7 +38,7 @@ export function InventoryRow({ part, selected, onSelect }: InventoryRowProps) {
             <Ltr>{part.productId1}</Ltr>
           </strong>
           {part.type && (
-            <span className="badge" style={{ fontSize: '0.75rem', padding: '0.1rem 0.45rem' }}>
+            <span className="badge" style={{ fontSize: '0.74rem', padding: '0.12rem 0.45rem' }}>
               <span
                 className="type-square"
                 style={{ backgroundColor: getPartTypeColor(part.type) }}
@@ -42,11 +46,22 @@ export function InventoryRow({ part, selected, onSelect }: InventoryRowProps) {
               <Ltr>{part.type}</Ltr>
             </span>
           )}
+          {loc && (
+            <span className="location-dark-pill mono-code">
+              <MapPin size={11} />
+              <Ltr>{loc}</Ltr>
+            </span>
+          )}
         </div>
 
         <div className="compact-row-line2">
-          <Ltr>{part.sortId?.trim() || '—'}</Ltr> · {t.locationLabel}{' '}
-          <Ltr>{part.location?.trim() || '—'}</Ltr>
+          <Ltr>{part.sortId?.trim() || '—'}</Ltr>
+          {part.productId2?.trim() ? (
+            <>
+              {' · '}
+              <bdi dir="ltr">{part.productId2.trim()}</bdi>
+            </>
+          ) : null}
         </div>
       </div>
 
@@ -54,7 +69,10 @@ export function InventoryRow({ part, selected, onSelect }: InventoryRowProps) {
         <div className={`qty-num ${qtyClass}`}>
           <Ltr>{part.quantity}</Ltr>
         </div>
-        <div className={`qty-status ${qtyClass}`}>{statusText}</div>
+        <div className={`qty-status-row ${qtyClass}`}>
+          <span className={`status-dot ${dotClass}`} aria-hidden="true" />
+          <span>{statusText}</span>
+        </div>
       </div>
     </button>
   );

@@ -1,4 +1,4 @@
-import { Lock, LogOut, Unlock, UserCheck } from 'lucide-react';
+import { Clock, Lock, LogOut, ShieldCheck, Unlock, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 import type { AuthSession, DbMetadata } from '../db/types';
 import { useI18n } from '../i18n';
@@ -8,6 +8,8 @@ interface TopBarProps {
   screenTitle: string;
   metadata: DbMetadata;
   session: AuthSession;
+  lastSyncCheckedAt: string;
+  hasDecryptedFinance: boolean;
   onRequestUnlock: () => void;
   onLockNow: () => void;
   onSignOut: () => void;
@@ -17,6 +19,8 @@ export function TopBar({
   screenTitle,
   metadata,
   session,
+  lastSyncCheckedAt,
+  hasDecryptedFinance,
   onRequestUnlock,
   onLockNow,
   onSignOut,
@@ -25,33 +29,71 @@ export function TopBar({
   const [menuOpen, setMenuOpen] = useState(false);
 
   const isAdmin = session.role === 'Admin';
-  const relTime = formatRelativeTime(metadata.importedAtIso, t);
+  const effectiveSyncIso = lastSyncCheckedAt || metadata.importedAtIso;
+  const relTime = formatRelativeTime(effectiveSyncIso, t);
+  const adminBadgeLabel = session.isPrivacyLocked
+    ? t.customerView
+    : hasDecryptedFinance
+      ? t.ownerFinanceVisibleBadge
+      : t.ownerView;
 
   return (
     <header className="top-bar">
       <div className="top-bar-title-wrap">
         <h1 className="top-bar-title">{screenTitle}</h1>
-        <div className="top-bar-meta">
-          <span>{t.lastUpdatedPrefix}: {relTime}</span>
-          <span>·</span>
-          <span>{formatUserRole(session.role, t)}</span>
+        <div className="top-bar-pills">
+          <span
+            className={`header-status-pill ${
+              isAdmin && !session.isPrivacyLocked
+                ? 'badge-success'
+                : isAdmin
+                  ? 'badge-warning'
+                  : 'badge-accent'
+            }`}
+          >
+            <ShieldCheck size={12} />
+            <span>{isAdmin ? adminBadgeLabel : formatUserRole(session.role, t)}</span>
+          </span>
+
+          <span className="header-status-pill">
+            <Clock size={12} />
+            <span>
+              {lastSyncCheckedAt ? t.syncedBadgePrefix : t.lastUpdatedPrefix} · {relTime}
+            </span>
+          </span>
         </div>
       </div>
 
       <div className="top-bar-actions">
+        {isAdmin && (
+          <button
+            type="button"
+            className={`btn btn-sm header-privacy-btn ${
+              session.isPrivacyLocked ? 'btn-primary' : ''
+            }`}
+            onClick={() => {
+              setMenuOpen(false);
+              if (session.isPrivacyLocked) {
+                onRequestUnlock();
+              } else {
+                onLockNow();
+              }
+            }}
+          >
+            {session.isPrivacyLocked ? <Unlock size={15} /> : <Lock size={15} />}
+            <span>
+              {session.isPrivacyLocked ? t.unlockOwner : t.enablePrivacyPill}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
-          className={`btn btn-sm ${
-            isAdmin && !session.isPrivacyLocked ? 'badge-success' : ''
-          }`}
+          className="btn btn-sm"
           aria-label={t.securitySettingsTitle}
           onClick={() => setMenuOpen((v) => !v)}
         >
-          {isAdmin ? (
-            session.isPrivacyLocked ? <Lock size={17} /> : <Unlock size={17} />
-          ) : (
-            <UserCheck size={17} />
-          )}
+          <UserCheck size={16} />
         </button>
 
         {menuOpen && (
@@ -79,7 +121,7 @@ export function TopBar({
                 }}
               >
                 {session.isPrivacyLocked ? <Unlock size={15} /> : <Lock size={15} />}
-                <span>{session.isPrivacyLocked ? t.unlockOwner : t.lockNow}</span>
+                <span>{session.isPrivacyLocked ? t.unlockOwner : t.enablePrivacyPill}</span>
               </button>
             )}
 

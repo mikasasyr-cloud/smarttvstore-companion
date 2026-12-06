@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AdminFinanceUnlockModal } from './components/AdminFinanceUnlockModal';
+import { AppModals } from './components/AppModals';
 import { AppWorkspace } from './components/AppWorkspace';
 import { LoginScreen } from './components/LoginScreen';
 import { NavShell, type NavTab } from './components/NavShell';
-import { PinModal } from './components/PinModal';
 import { TopBar } from './components/TopBar';
 import { WelcomeEmptyState } from './components/WelcomeEmptyState';
 import { getStoreSettingsProfile } from './db/queries/settings';
@@ -52,16 +51,20 @@ export function App() {
 
   const {
     syncing,
+    lastSyncCheckedAt,
     decryptedFinance,
     hasCachedEncryptedFinance,
     wipeFinanceFromRam,
+    resetSyncCacheState,
     decryptCachedFinance,
     syncWithSession,
   } = useServerSync({
     importDbBytes,
+    hasLocalDb: Boolean(db),
     lang,
     onToast: showToast,
     syncSuccessMsg: t.syncSuccessToast,
+    alreadyUpToDateMsg: t.alreadyUpToDateToast,
   });
 
   const handleCopy = useCallback(
@@ -183,6 +186,8 @@ export function App() {
         screenTitle={screenTitles[effectiveTab]}
         metadata={metadata}
         session={session}
+        lastSyncCheckedAt={lastSyncCheckedAt}
+        hasDecryptedFinance={Boolean(decryptedFinance)}
         onRequestUnlock={() => setPinModalOpen(true)}
         onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
         onSignOut={() => updateSession(null)}
@@ -207,6 +212,7 @@ export function App() {
             serverUrl={serverUrl}
             canServerSync={canServerSync}
             syncing={syncing}
+            lastSyncIso={lastSyncCheckedAt || metadata.importedAtIso}
             decryptedFinance={decryptedFinance}
             hasCachedEncryptedFinance={hasCachedEncryptedFinance}
             jumpTvId={jumpTvId}
@@ -231,6 +237,7 @@ export function App() {
             onSignOut={() => updateSession(null)}
             onClearDb={() => {
               void clearDb().then(() => {
+                resetSyncCacheState();
                 updateSession(null);
                 setServerConnectFlow(false);
                 setActiveTab('inventory');
@@ -240,17 +247,22 @@ export function App() {
         </main>
       </div>
 
-      <PinModal
-        open={pinModalOpen}
-        onClose={() => {
+      <AppModals
+        session={session}
+        pinModalOpen={pinModalOpen}
+        pendingTabAfterUnlock={pendingTabAfterUnlock}
+        financeModalMode={financeModalMode}
+        financeModalErr={financeModalErr}
+        syncing={syncing}
+        onClosePin={() => {
           setPinModalOpen(false);
           setPendingTabAfterUnlock(null);
         }}
-        onUnlocked={() => {
+        onUnlockedPin={(nextTab) => {
           updateSession({ ...session, isPrivacyLocked: false });
           setPinModalOpen(false);
-          if (pendingTabAfterUnlock) {
-            setActiveTab(pendingTabAfterUnlock);
+          if (nextTab) {
+            setActiveTab(nextTab);
             setPendingTabAfterUnlock(null);
           }
         }}
@@ -259,21 +271,11 @@ export function App() {
           setPendingTabAfterUnlock(null);
           updateSession(null);
         }}
-      />
-
-      <AdminFinanceUnlockModal
-        open={financeModalMode !== null}
-        title={financeModalMode === 'sync' ? t.syncNowBtn : t.decryptFinanceTitle}
-        description={
-          financeModalMode === 'sync' ? t.adminSyncPasswordDesc : t.decryptFinanceDesc
-        }
-        submitting={syncing}
-        errorMessage={financeModalErr}
-        onClose={() => {
+        onCloseFinanceModal={() => {
           setFinanceModalMode(null);
           setFinanceModalErr(null);
         }}
-        onSubmitPassword={async (password) => {
+        onSubmitFinancePassword={async (password) => {
           setFinanceModalErr(null);
           try {
             if (financeModalMode === 'sync') {

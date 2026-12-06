@@ -11,6 +11,7 @@ import {
   loadDbFromIndexedDb,
   saveDbToIndexedDb,
 } from './storage';
+import { clearSyncDbEtag, setLastSyncCheckedAt } from '../sync/syncConfig';
 import type { DbMetadata } from './types';
 
 export function useCompanionDb(
@@ -112,6 +113,8 @@ export function useCompanionDb(
 
   const clearDb = useCallback(async () => {
     await clearDbFromIndexedDb();
+    clearSyncDbEtag();
+    setLastSyncCheckedAt(null);
     setDb((prev) => {
       prev?.close();
       return null;

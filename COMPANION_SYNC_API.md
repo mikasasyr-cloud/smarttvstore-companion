@@ -15,9 +15,9 @@
   - `https://*.github.io` (GitHub Pages)
   - `http://localhost:*`
   - `http://127.0.0.1:*`
-- **Allowed CORS Headers:** `Authorization`, `Content-Type`, `X-Finance-Passphrase`
+- **Allowed CORS Headers:** `Authorization`, `Content-Type`, `X-Finance-Passphrase`, `If-None-Match`
 - **Allowed Methods:** `GET`, `POST`, `OPTIONS`
-- **Exposed Response Headers:** `X-Companion-Has-Finance`, `X-Companion-Role`, `Content-Disposition`
+- **Exposed Response Headers:** `ETag`, `X-Companion-Has-Finance`, `X-Companion-Role`, `Content-Disposition`
 
 ---
 
@@ -72,9 +72,14 @@ Non-2xx error responses return JSON:
 ### 3.3 Sanitized SQLite Database Download — `GET /api/companion/sync/db`
 *(Also aliased cleanly at `GET /api/companion/sync/snapshot`)*
 - **Auth:** Bearer token (any valid role: `Admin`, `Operator`, `Viewer`).
+- **Conditional Caching (`ETag` / `304`):**
+  - Server emits strong `ETag` (`"cmp-<16hex>"`) derived from logical database state (`AuditLogs`/`StockMovements` watermarks + catalog counts/quantities, stable across SQLite WAL checkpoints).
+  - Send `If-None-Match: "<etag>"` on subsequent sync polls; if unchanged, returns **`304 Not Modified`** immediately without executing the SQLite backup/vacuum pipeline.
 - **Response Headers:**
   - `Content-Type: application/octet-stream`
   - `Content-Disposition: attachment; filename="SmartTVStore_companion.db"`
+  - `ETag: "cmp-..."`
+  - `Cache-Control: no-cache`
   - `X-Companion-Has-Finance: false`
   - `X-Companion-Role: <Role>`
 - **Sanitization Applied Before Streaming (Zero Plaintext Leak + `VACUUM`):**

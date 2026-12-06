@@ -1,0 +1,145 @@
+import { MapPin } from 'lucide-react';
+import { Ltr } from '../../components/Ltr';
+import { formatMoney } from '../../db/decimal';
+import { getStockStatus } from '../../db/queries/inventory';
+import type { ProductModel } from '../../db/types';
+import { useI18n } from '../../i18n';
+import { formatUnitLabel } from '../../i18n/labels';
+
+interface PartMetricsCardProps {
+  part: ProductModel;
+  canViewCost: boolean;
+  resolvedCost: number;
+}
+
+export function PartMetricsCard({
+  part,
+  canViewCost,
+  resolvedCost,
+}: PartMetricsCardProps) {
+  const { t, lang } = useI18n();
+  const status = getStockStatus(part.quantity);
+  const statusLabel =
+    status === 'in_stock'
+      ? t.statusAvailable
+      : status === 'low'
+        ? t.statusLow
+        : t.statusOut;
+  const statusClass =
+    status === 'in_stock' ? 'qty-in-stock' : status === 'low' ? 'qty-low' : 'qty-out';
+  const dotClass =
+    status === 'in_stock' ? 'dot-in-stock' : status === 'low' ? 'dot-low' : 'dot-out';
+  const unitText = formatUnitLabel(part.unit, lang);
+  const loc = part.location?.trim();
+
+  return (
+    <div className="stack-md">
+      <div className="card metrics-unified-card stack-sm">
+        <div className="metrics-top-row">
+          <div className="metric-cell">
+            <span className="stat-tile-label">{t.storeQtyLabel}</span>
+            <div className="row-wrap" style={{ gap: '0.45rem', alignItems: 'baseline' }}>
+              <span className={`metric-qty-hero ${statusClass}`}>
+                <Ltr>{part.quantity}</Ltr>
+              </span>
+              <span className="text-muted" style={{ fontWeight: 700 }}>{unitText}</span>
+            </div>
+            <span className={`qty-status-row ${statusClass}`}>
+              <span className={`status-dot ${dotClass}`} aria-hidden="true" />
+              <span>{statusLabel}</span>
+            </span>
+          </div>
+
+          <div className="metric-cell" style={{ alignItems: 'flex-start', justifyContent: 'center' }}>
+            <span className="stat-tile-label">{t.locationLabel}</span>
+            {loc ? (
+              <span className="location-dark-pill location-dark-pill-lg mono-code">
+                <MapPin size={14} />
+                <Ltr>{loc}</Ltr>
+              </span>
+            ) : (
+              <span className="stat-tile-value">—</span>
+            )}
+          </div>
+        </div>
+
+        <div className={`metrics-bottom-row ${canViewCost ? 'cols-3' : 'cols-2'}`}>
+          <div className="metric-cell">
+            <span className="stat-tile-label">{t.priceLabel}</span>
+            <span className="stat-tile-value" style={{ color: 'var(--accent)' }}>
+              <Ltr>${formatMoney(part.price)}</Ltr>
+            </span>
+          </div>
+
+          {canViewCost && (
+            <div className="metric-cell metric-cell-cost">
+              <span className="stat-tile-label">{t.costLabel}</span>
+              <span className="stat-tile-value" style={{ color: 'var(--danger-text)' }}>
+                <Ltr>${formatMoney(resolvedCost)}</Ltr>
+              </span>
+            </div>
+          )}
+
+          <div className="metric-cell">
+            <span className="stat-tile-label">{t.backstockLabel}</span>
+            <span className="stat-tile-value">
+              <Ltr>{part.backstockQty}</Ltr> {unitText}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="card stack-sm" style={{ background: 'var(--bg-surface)' }}>
+        <div className="row-between">
+          <span className="text-muted">{t.partId2Label}</span>
+          <strong className="mono-code">
+            <bdi dir="ltr">{part.productId2?.trim() || '—'}</bdi>
+          </strong>
+        </div>
+
+        <div className="row-between">
+          <span className="text-muted">{t.specsLabel}</span>
+          <strong style={{ textAlign: 'end', overflowWrap: 'anywhere' }}>
+            <bdi dir="auto">{part.specifications?.trim() || '—'}</bdi>
+          </strong>
+        </div>
+
+        {part.portLayout && (
+          <div className="row-between">
+            <span className="text-muted">{t.portLayoutLabel}</span>
+            <strong>
+              <bdi dir="auto">{part.portLayout}</bdi>
+            </strong>
+          </div>
+        )}
+
+        {part.ledLayout && (
+          <div className="row-between">
+            <span className="text-muted">{t.ledLayoutLabel}</span>
+            <strong>
+              <bdi dir="auto">{part.ledLayout}</bdi>
+            </strong>
+          </div>
+        )}
+
+        {part.note && (
+          <div className="spec-note-block">
+            <span className="text-muted">{t.notesLabel}: </span>
+            <span>
+              <bdi dir="auto">{part.note}</bdi>
+            </span>
+          </div>
+        )}
+
+        {part.backstockNote && (
+          <div className="spec-note-block">
+            <span className="text-muted">{t.backstockNoteLabel}: </span>
+            <span>
+              <bdi dir="auto">{part.backstockNote}</bdi>
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canUserSeeStockAdjust } from '../features/inventory/StockAdjustBar';
+import {
+  canUserSeeStockAdjust,
+  formatStockAdjustReason,
+  getPresetsForMode,
+} from '../features/inventory/stockAdjustReasons';
 import { decryptFinanceEnvelope } from './financeCrypto';
 import {
   adjustPartStockOnServer,
+  downloadSanitizedDb,
   loginWithSyncServer,
   SyncApiError,
 } from './syncClient';
+import {
+  clearSyncDbEtag,
+  getSyncDbEtag,
+  setSyncDbEtag,
+  setSyncServerUrl,
+} from './syncConfig';
 import type { CompanionFinancePayload, EncryptedFinanceEnvelope } from './types';
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -61,6 +72,7 @@ async function encryptLikeDotNetAesGcm(
 describe('Phase 2B Sync, AES-256-GCM Finance Decryption, and Stock Adjust', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('decrypts AES-256-GCM finance bundle with valid Admin password and rejects wrong password', async () => {
@@ -154,5 +166,83 @@ describe('Phase 2B Sync, AES-256-GCM Finance Decryption, and Stock Adjust', () =
     vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('Failed to fetch'));
     const offlineAttempt = await loginWithSyncServer('http://192.168.1.50:5085', 'op1', 'pass');
     expect(offlineAttempt.kind).toBe('UNREACHABLE');
+  });
+
+  it('sends If-None-Match and returns not_modified on HTTP 304 without throwing', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: 304, headers: { ETag: '"cmp-abc123"' } }),
+      );
+
+    const res304 = await downloadSanitizedDb(
+      'http://192.168.1.50:5085',
+      'tok',
+      '"cmp-abc123"',
+    );
+    expect(res304.status).toBe('not_modified');
+    expect(res304.etag).toBe('"cmp-abc123"');
+    const [, init] = fetchSpy.mock.calls[0];
+    expect((init?.headers as Record<string, string>)['If-None-Match']).toBe('"cmp-abc123"');
+
+    const payloadBytes = new Uint8Array([1, 2, 3, 4]);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(payloadBytes, {
+        status: 200,
+        headers: { ETag: '"cmp-def456"' },
+      }),
+    );
+
+    const res200 = await downloadSanitizedDb('http://192.168.1.50:5085', 'tok');
+    expect(res200.status).toBe('downloaded');
+    if (res200.status === 'downloaded') {
+      expect(res200.etag).toBe('"cmp-def456"');
+      expect(Array.from(res200.bytes)).toEqual([1, 2, 3, 4]);
+    }
+  });
+
+  it('formats Desktop-parity Deduct and Add stock adjustment reasons accurately', () => {
+    const deductPresets = getPresetsForMode('deduct');
+    expect(deductPresets.map((p) => p.canonicalAr)).toEqual([
+      'صيانة داخلية',
+      'تجربة فني',
+      'تالف',
+      'أخرى',
+    ]);
+
+    const addPresets = getPresetsForMode('add');
+    expect(addPresets.map((p) => p.canonicalAr)).toEqual([
+      'توريد',
+      'مرتجع صيانة',
+      'مرتجع زبون',
+      'أخرى',
+    ]);
+
+    expect(formatStockAdjustReason('صيانة داخلية', '')).toBe('صيانة داخلية');
+    expect(formatStockAdjustReason('صيانة داخلية', '  زبون مستعجل  ')).toBe(
+      'صيانة داخلية — زبون مستعجل',
+    );
+    expect(formatStockAdjustReason('توريد', 'دفعة جديدة')).toBe('توريد — دفعة جديدة');
+  });
+
+  it('clears cached ETag when server URL changes or cache is cleared', () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    });
+
+    setSyncServerUrl('http://192.168.1.50:5085');
+    setSyncDbEtag('"cmp-1111"');
+    expect(getSyncDbEtag()).toBe('"cmp-1111"');
+
+    // Changing server URL clears ETag
+    setSyncServerUrl('http://192.168.1.99:5085');
+    expect(getSyncDbEtag()).toBe('');
+
+    setSyncDbEtag('"cmp-2222"');
+    clearSyncDbEtag();
+    expect(getSyncDbEtag()).toBe('');
   });
 });

@@ -6,6 +6,7 @@ interface PartDetailSheetProps {
   db: Database;
   dbRevision: number;
   productId1: string | null;
+  searchQuery?: string;
   canViewCost: boolean;
   userRole: UserRoleKind;
   serverUrl: string;
@@ -21,6 +22,7 @@ export function PartDetailSheet({
   db,
   dbRevision,
   productId1,
+  searchQuery,
   canViewCost,
   userRole,
   serverUrl,
@@ -41,6 +43,7 @@ export function PartDetailSheet({
           db={db}
           dbRevision={dbRevision}
           productId1={productId1}
+          searchQuery={searchQuery}
           canViewCost={canViewCost}
           userRole={userRole}
           serverUrl={serverUrl}

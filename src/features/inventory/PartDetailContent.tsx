@@ -9,17 +9,18 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { Ltr } from '../../components/Ltr';
-import { formatMoney } from '../../db/decimal';
-import { getPartDetail, getStockStatus } from '../../db/queries/inventory';
-import type { UserRoleKind } from '../../db/types';
+import { getPartDetail } from '../../db/queries/inventory';
+import type { TvModel, UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { formatDocStatus, formatUnitLabel, getPartTypeColor } from '../../i18n/labels';
+import { PartMetricsCard } from './PartMetricsCard';
 import { StockAdjustBar } from './StockAdjustBar';
 
 interface PartDetailContentProps {
   db: Database;
   dbRevision: number;
   productId1: string | null;
+  searchQuery?: string;
   canViewCost: boolean;
   userRole: UserRoleKind;
   serverUrl: string;
@@ -32,10 +33,31 @@ interface PartDetailContentProps {
   onStockAdjusted: (partId: string, newQuantity: number) => Promise<void>;
 }
 
+function doesTvMatchSearch(tv: TvModel, searchQuery?: string): boolean {
+  const clean = searchQuery?.trim().toLowerCase();
+  if (!clean) return false;
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  const haystack = [
+    tv.tvId,
+    tv.tvBrand,
+    tv.primaryModel,
+    tv.model,
+    tv.chassisModel,
+    tv.panel,
+    tv.versionNo,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return tokens.every((tok) => haystack.includes(tok));
+}
+
 export function PartDetailContent({
   db,
   dbRevision,
   productId1,
+  searchQuery,
   canViewCost,
   userRole,
   serverUrl,
@@ -63,15 +85,6 @@ export function PartDetailContent({
 
   const { part, linkedTvs, reservations, matchedPanels } = detail;
   const resolvedCost = decryptedPartCosts?.[part.productId1] ?? part.cost;
-  const status = getStockStatus(part.quantity);
-  const statusLabel =
-    status === 'in_stock'
-      ? t.statusAvailable
-      : status === 'low'
-        ? t.statusLow
-        : t.statusOut;
-  const statusClass =
-    status === 'in_stock' ? 'qty-in-stock' : status === 'low' ? 'qty-low' : 'qty-out';
   const hasDriveUrl = Boolean(part.picture && /^https?:\/\//i.test(part.picture.trim()));
   const unitText = formatUnitLabel(part.unit, lang);
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
@@ -118,45 +131,7 @@ export function PartDetailContent({
         </div>
       </div>
 
-      <div className="stat-grid-4">
-        <div className="stat-tile">
-          <span className="stat-tile-label">{t.storeQtyLabel}</span>
-          <span className={`stat-tile-value ${statusClass}`}>
-            <Ltr>{part.quantity}</Ltr> {unitText}
-          </span>
-          <span className={`qty-status ${statusClass}`}>{statusLabel}</span>
-        </div>
-
-        <div className="stat-tile">
-          <span className="stat-tile-label">{t.locationLabel}</span>
-          <span className="stat-tile-value mono-code">
-            <Ltr>{part.location?.trim() || '—'}</Ltr>
-          </span>
-        </div>
-
-        <div className="stat-tile">
-          <span className="stat-tile-label">{t.priceLabel}</span>
-          <span className="stat-tile-value" style={{ color: 'var(--accent)' }}>
-            <Ltr>${formatMoney(part.price)}</Ltr>
-          </span>
-        </div>
-
-        <div className="stat-tile">
-          <span className="stat-tile-label">{t.backstockLabel}</span>
-          <span className="stat-tile-value">
-            <Ltr>{part.backstockQty}</Ltr> {unitText}
-          </span>
-        </div>
-
-        {canViewCost && (
-          <div className="stat-tile" style={{ borderColor: 'var(--danger-border)' }}>
-            <span className="stat-tile-label">{t.costLabel}</span>
-            <span className="stat-tile-value" style={{ color: 'var(--danger-text)' }}>
-              <Ltr>${formatMoney(resolvedCost)}</Ltr>
-            </span>
-          </div>
-        )}
-      </div>
+      <PartMetricsCard part={part} canViewCost={canViewCost} resolvedCost={resolvedCost} />
 
       <StockAdjustBar
         partId={part.productId1}
@@ -166,41 +141,6 @@ export function PartDetailContent({
         authToken={authToken}
         onStockAdjusted={onStockAdjusted}
       />
-
-      <div className="card stack-sm" style={{ background: 'var(--bg-surface)' }}>
-        <div className="row-between">
-          <span className="text-muted">{t.partId2Label}</span>
-          <strong className="mono-code"><Ltr>{part.productId2?.trim() || '—'}</Ltr></strong>
-        </div>
-        <div className="row-between">
-          <span className="text-muted">{t.specsLabel}</span>
-          <strong><Ltr>{part.specifications?.trim() || '—'}</Ltr></strong>
-        </div>
-        {part.portLayout && (
-          <div className="row-between">
-            <span className="text-muted">{t.portLayoutLabel}</span>
-            <strong><Ltr>{part.portLayout}</Ltr></strong>
-          </div>
-        )}
-        {part.ledLayout && (
-          <div className="row-between">
-            <span className="text-muted">{t.ledLayoutLabel}</span>
-            <strong><Ltr>{part.ledLayout}</Ltr></strong>
-          </div>
-        )}
-        {part.note && (
-          <div>
-            <span className="text-muted">{t.notesLabel}: </span>
-            <span>{part.note}</span>
-          </div>
-        )}
-        {part.backstockNote && (
-          <div>
-            <span className="text-muted">{t.backstockNoteLabel}: </span>
-            <span>{part.backstockNote}</span>
-          </div>
-        )}
-      </div>
 
       {hasDriveUrl && (
         <a
@@ -257,25 +197,31 @@ export function PartDetailContent({
           <div className="compact-list">
             {linkedTvs.map((tv) => {
               const title = [tv.tvBrand, tv.primaryModel].filter(Boolean).join(' ').trim();
-              const sub = [tv.tvId, tv.size].filter(Boolean).join(' · ');
+              const sub = [tv.tvId, tv.size, tv.versionNo].filter(Boolean).join(' · ');
+              const isMatched = doesTvMatchSearch(tv, searchQuery);
               return (
                 <button
                   key={tv.tvId}
                   type="button"
-                  className="compact-row"
+                  className={`compact-row ${isMatched ? 'compact-row-match' : ''}`}
                   onClick={() => onSelectTv(tv.tvId)}
                 >
                   <div className="compact-row-main">
-                    {title ? (
-                      <strong style={{ fontSize: '0.92rem' }}>
-                        <Ltr>{title}</Ltr>
-                      </strong>
-                    ) : (
-                      <span className="badge badge-warning">
-                        <AlertTriangle size={13} />
-                        <span>{t.unnamedTvBadge}</span>
-                      </span>
-                    )}
+                    <div className="compact-row-line1">
+                      {title ? (
+                        <strong style={{ fontSize: '0.92rem' }}>
+                          <bdi dir="auto">{title}</bdi>
+                        </strong>
+                      ) : (
+                        <span className="badge badge-warning">
+                          <AlertTriangle size={13} />
+                          <span>{t.unnamedTvBadge}</span>
+                        </span>
+                      )}
+                      {isMatched && (
+                        <span className="badge badge-warning">{t.matchedSearchBadge}</span>
+                      )}
+                    </div>
                     <div className="compact-row-line2 mono-code">
                       <Ltr>{sub || tv.tvId}</Ltr>
                     </div>

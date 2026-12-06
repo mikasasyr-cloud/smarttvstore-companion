@@ -11,26 +11,38 @@ import {
   fetchEncryptedFinanceBundle,
   SyncApiError,
 } from './syncClient';
-import { getSyncServerUrl } from './syncConfig';
+import {
+  clearSyncDbEtag,
+  getLastSyncCheckedAt,
+  getSyncDbEtag,
+  getSyncServerUrl,
+  setLastSyncCheckedAt,
+  setSyncDbEtag,
+} from './syncConfig';
 import type { CompanionFinancePayload } from './types';
 
 interface UseServerSyncParams {
   importDbBytes: (bytes: Uint8Array, fileName: string) => Promise<boolean>;
+  hasLocalDb: boolean;
   lang: Lang;
   onToast: (msg: string) => void;
   syncSuccessMsg: string;
+  alreadyUpToDateMsg: string;
 }
 
 export function useServerSync({
   importDbBytes,
+  hasLocalDb,
   lang,
   onToast,
   syncSuccessMsg,
+  alreadyUpToDateMsg,
 }: UseServerSyncParams) {
   const [syncing, setSyncing] = useState(false);
   const [decryptedFinance, setDecryptedFinance] =
     useState<CompanionFinancePayload | null>(null);
   const [hasCachedEncryptedFinance, setHasCachedEncryptedFinance] = useState(false);
+  const [lastSyncCheckedAt, setLastSyncCheckedAtState] = useState(getLastSyncCheckedAt);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +56,14 @@ export function useServerSync({
 
   const wipeFinanceFromRam = useCallback(() => {
     setDecryptedFinance(null);
+  }, []);
+
+  const resetSyncCacheState = useCallback(() => {
+    clearSyncDbEtag();
+    setLastSyncCheckedAt(null);
+    setLastSyncCheckedAtState('');
+    setDecryptedFinance(null);
+    setHasCachedEncryptedFinance(false);
   }, []);
 
   const decryptCachedFinance = useCallback(async (password: string) => {
@@ -65,9 +85,55 @@ export function useServerSync({
 
       setSyncing(true);
       try {
-        const dbBytes = await downloadSanitizedDb(serverUrl, targetSession.token);
-        const imported = await importDbBytes(dbBytes, 'SmartTVStore_companion.db');
+        const cachedEtag = hasLocalDb ? getSyncDbEtag() : '';
+        const dbRes = await downloadSanitizedDb(
+          serverUrl,
+          targetSession.token,
+          cachedEtag || undefined,
+        );
+        const nowIso = new Date().toISOString();
+
+        if (dbRes.status === 'not_modified') {
+          if (dbRes.etag) setSyncDbEtag(dbRes.etag);
+          setLastSyncCheckedAt(nowIso);
+          setLastSyncCheckedAtState(nowIso);
+
+          if (targetSession.role !== 'Admin') {
+            await saveEncryptedFinanceBundle(null);
+            setDecryptedFinance(null);
+            setHasCachedEncryptedFinance(false);
+          } else if (adminPassword && !decryptedFinance) {
+            const cachedOk = await decryptCachedFinance(adminPassword).catch(() => false);
+            if (!cachedOk) {
+              const bundleRecord = await fetchEncryptedFinanceBundle(
+                serverUrl,
+                targetSession.token,
+                adminPassword,
+              );
+              await saveEncryptedFinanceBundle(bundleRecord);
+              setHasCachedEncryptedFinance(true);
+              const payload = await decryptFinanceEnvelope(
+                bundleRecord.financeBundle,
+                adminPassword,
+              );
+              setDecryptedFinance(payload);
+            }
+          }
+
+          onToast(alreadyUpToDateMsg);
+          return true;
+        }
+
+        const imported = await importDbBytes(dbRes.bytes, 'SmartTVStore_companion.db');
         if (!imported) return false;
+
+        if (dbRes.etag) {
+          setSyncDbEtag(dbRes.etag);
+        } else {
+          clearSyncDbEtag();
+        }
+        setLastSyncCheckedAt(nowIso);
+        setLastSyncCheckedAtState(nowIso);
 
         if (targetSession.role !== 'Admin') {
           await saveEncryptedFinanceBundle(null);
@@ -105,15 +171,26 @@ export function useServerSync({
         setSyncing(false);
       }
     },
-    [importDbBytes, lang, onToast, syncSuccessMsg],
+    [
+      alreadyUpToDateMsg,
+      decryptCachedFinance,
+      decryptedFinance,
+      hasLocalDb,
+      importDbBytes,
+      lang,
+      onToast,
+      syncSuccessMsg,
+    ],
   );
 
   return {
     syncing,
+    lastSyncCheckedAt,
     decryptedFinance,
     hasCachedEncryptedFinance,
     setHasCachedEncryptedFinance,
     wipeFinanceFromRam,
+    resetSyncCacheState,
     decryptCachedFinance,
     syncWithSession,
   };
