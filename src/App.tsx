@@ -150,9 +150,9 @@ export function App() {
 
   const screenTitles: Record<NavTab, string> = {
     inventory: t.navInventory,
-    tvs: t.navTvsPanels,
-    finance: t.navFinance,
-    guide: t.navGuide,
+    tvs: t.tabTvModels,
+    finance: t.pageHeaderFinance,
+    guide: t.pageHeaderGuide,
     settings: t.navSettings,
   };
 

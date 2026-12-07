@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { Ltr } from '../../components/Ltr';
-import { formatMoney } from '../../db/decimal';
+import { formatMoney, isBlankOrPlaceholder } from '../../db/decimal';
 import { getStockStatus } from '../../db/queries/inventory';
 import { getTvDetail } from '../../db/queries/tvs';
 import { useI18n } from '../../i18n';
@@ -81,9 +81,16 @@ export function TvDetailContent({
               <span>{t.unnamedTvBadge}</span>
             </span>
           )}
-          <span className="badge badge-accent mono-code">
-            <Ltr>{tv.tvId}</Ltr>
-          </span>
+          <div className="row-wrap" style={{ gap: '0.4rem' }}>
+            <span className="badge badge-accent mono-code">
+              <Ltr>{tv.tvId}</Ltr>
+            </span>
+            {!isBlankOrPlaceholder(tv.versionNo) && (
+              <span className="version-chip mono-code">
+                <Ltr>{tv.versionNo!.trim()}</Ltr>
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="row-wrap">

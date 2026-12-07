@@ -1,5 +1,6 @@
 import { AlertTriangle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Ltr } from '../../components/Ltr';
+import { isBlankOrPlaceholder } from '../../db/decimal';
 import type { TvModel } from '../../db/types';
 import { useI18n } from '../../i18n';
 
@@ -30,6 +31,7 @@ export function TvModelListSubView({
           {items.map((tv) => {
             const title = [tv.tvBrand, tv.primaryModel].filter(Boolean).join(' ').trim();
             const meta = [tv.tvId, tv.size, tv.panel].filter(Boolean).join(' · ');
+            const hasVersion = !isBlankOrPlaceholder(tv.versionNo);
             return (
               <button
                 key={tv.tvId}
@@ -47,6 +49,11 @@ export function TvModelListSubView({
                       <span className="badge badge-warning">
                         <AlertTriangle size={13} />
                         <span>{t.unnamedTvBadge}</span>
+                      </span>
+                    )}
+                    {hasVersion && (
+                      <span className="version-chip mono-code">
+                        <Ltr>{tv.versionNo!.trim()}</Ltr>
                       </span>
                     )}
                     {tv.displayType && (

@@ -8,6 +8,7 @@ import './styles/layout.css';
 import './styles/components.css';
 import './styles/inventory.css';
 import './styles/stockAdjust.css';
+import './styles/searchUi.css';
 
 registerSW({ immediate: true });
 

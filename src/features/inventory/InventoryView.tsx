@@ -5,6 +5,10 @@ import { PullToRefreshBar } from '../../components/PullToRefreshBar';
 import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
 import { getInventoryStatusCounts, searchParts } from '../../db/queries/inventory';
 import { getInventoryPartTypes } from '../../db/queries/settings';
+import {
+  buildCatalogSearchIndex,
+  getUnfilteredInventoryMatchCount,
+} from '../../db/searchIndex';
 import { getSearchableTotals, shouldShowInventoryResults } from '../../db/searchPolicy';
 import type {
   InventorySortMode,
@@ -85,9 +89,10 @@ export function InventoryView({
 
   const partTypes = useMemo(() => getInventoryPartTypes(db), [db, dbRevision]);
   const totals = useMemo(() => getSearchableTotals(db), [db, dbRevision]);
+  const catalogIndex = useMemo(() => buildCatalogSearchIndex(db), [db, dbRevision]);
   const statusCounts = useMemo(
-    () => getInventoryStatusCounts(db, debouncedSearch, typeFilter),
-    [db, dbRevision, debouncedSearch, typeFilter],
+    () => getInventoryStatusCounts(db, debouncedSearch, typeFilter, catalogIndex),
+    [db, catalogIndex, debouncedSearch, typeFilter],
   );
 
   const showResults = shouldShowInventoryResults({
@@ -108,10 +113,19 @@ export function InventoryView({
             sortMode,
             limit,
             offset: 0,
+            prebuiltIndex: catalogIndex,
           })
         : { items: [], totalCount: 0 },
-    [db, dbRevision, showResults, debouncedSearch, typeFilter, stockFilter, sortMode, limit],
+    [db, catalogIndex, showResults, debouncedSearch, typeFilter, stockFilter, sortMode, limit],
   );
+
+  const hasRestrictiveFilter = stockFilter !== 'all' || typeFilter !== 'ALL';
+  const unfilteredHintCount = useMemo(() => {
+    if (!showResults || items.length > 0 || !debouncedSearch.trim() || !hasRestrictiveFilter) {
+      return 0;
+    }
+    return getUnfilteredInventoryMatchCount(catalogIndex, debouncedSearch);
+  }, [showResults, items.length, debouncedSearch, hasRestrictiveFilter, catalogIndex]);
 
   const activeFilterCount =
     (stockFilter !== 'all' ? 1 : 0) +
@@ -165,7 +179,22 @@ export function InventoryView({
               onShowAll={() => setShowAllOverride(true)}
             />
           ) : items.length === 0 ? (
-            <div className="card text-muted">{t.noResults}</div>
+            <div className="card zero-filter-hint-card">
+              <div className="text-muted">{t.noResults}</div>
+              {unfilteredHintCount > 0 && (
+                <button
+                  type="button"
+                  className="btn zero-filter-hint-btn"
+                  onClick={() => {
+                    setStockFilter('all');
+                    setTypeFilter('ALL');
+                    setLimit(PAGE_SIZE);
+                  }}
+                >
+                  {t.zeroFilterHintTemplate.replace('{count}', unfilteredHintCount.toLocaleString())}
+                </button>
+              )}
+            </div>
           ) : (
             <div className="compact-list">
               {items.map((part: ProductModel) => (

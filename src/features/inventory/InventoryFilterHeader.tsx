@@ -1,5 +1,6 @@
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { Ltr } from '../../components/Ltr';
+import { SearchBarInput } from '../../components/SearchBarInput';
 import type { InventoryStatusCounts } from '../../db/queries/inventory';
 import type { InventorySortMode, MasterTypeOption, StockFilterMode } from '../../db/types';
 import { useI18n } from '../../i18n';
@@ -55,19 +56,11 @@ export function InventoryFilterHeader({
   return (
     <div className="sticky-search-card stack-sm">
       <div className="search-row">
-        <div className="search-input-wrap">
-          <span className="search-input-icon">
-            <Search size={17} />
-          </span>
-          <input
-            type="search"
-            dir="auto"
-            className="input search-input-padded"
-            value={searchInput}
-            onChange={(e) => onSearchChange(e.target.value)}
-            placeholder={t.searchPartsPlaceholder}
-          />
-        </div>
+        <SearchBarInput
+          value={searchInput}
+          onChange={onSearchChange}
+          placeholder={t.searchPartsPlaceholder}
+        />
 
         <button
           type="button"

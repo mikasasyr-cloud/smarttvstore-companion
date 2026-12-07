@@ -1,64 +1,29 @@
 import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder } from '../decimal';
+import {
+  buildCatalogSearchIndex,
+  matchesAllTokens,
+  normalizeAndTokenize,
+  type CatalogSearchIndex,
+} from '../searchIndex';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type { PanelDetail, PanelInfo, ProductModel, TvDetail, TvModel } from '../types';
 import { mapPanelRow, mapProductRow, mapTvRow } from './mappers';
 
-const NON_BLANK_TV_SQL = `(
-  TRIM(COALESCE(TvBrand, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(TvModelName, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(Model, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(VersionNo, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(ChassisModel, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(Mainboard, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(TCon, '')) NOT IN ('', '-', 'N/A')
-  OR TRIM(COALESCE(Panel, '')) NOT IN ('', '-', 'N/A')
-)`;
-
 export function searchTvModels(
   db: Database,
-  params: { search: string; limit: number; offset: number },
+  params: { search: string; limit: number; offset: number; prebuiltIndex?: CatalogSearchIndex },
 ): { items: TvModel[]; totalCount: number } {
-  const clauses: string[] = [NON_BLANK_TV_SQL];
-  const args: (string | number | null)[] = [];
-
-  const q = params.search.trim();
-  if (q) {
-    const like = `%${q}%`;
-    clauses.push(`(
-      TvId LIKE ? COLLATE NOCASE
-      OR COALESCE(TvBrand, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(TvModelName, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Model, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(VersionNo, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(ChassisModel, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Panel, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Mainboard, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Power, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(TCon, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Size, '') LIKE ? COLLATE NOCASE
-    )`);
-    for (let i = 0; i < 11; i++) args.push(like);
-  }
-
-  const whereSql = clauses.join(' AND ');
-  const countRow = queryOne<{ total: number }>(
-    db,
-    `SELECT COUNT(*) AS total FROM TvModels WHERE ${whereSql}`,
-    args,
-  );
-  const rows = queryAll<Record<string, unknown>>(
-    db,
-    `SELECT * FROM TvModels
-     WHERE ${whereSql}
-     ORDER BY COALESCE(TvBrand, '') ASC, COALESCE(TvModelName, Model, TvId) ASC
-     LIMIT ? OFFSET ?`,
-    [...args, params.limit, params.offset],
-  );
+  const index = params.prebuiltIndex ?? buildCatalogSearchIndex(db);
+  const tokens = normalizeAndTokenize(params.search);
+  const matched =
+    tokens.length === 0
+      ? index.tvs
+      : index.tvs.filter((entry) => matchesAllTokens(entry.searchBlob, tokens));
 
   return {
-    items: rows.map(mapTvRow),
-    totalCount: Number(countRow?.total ?? 0),
+    items: matched.slice(params.offset, params.offset + params.limit).map((e) => e.tv),
+    totalCount: matched.length,
   };
 }
 
@@ -101,47 +66,18 @@ export function getTvDetail(db: Database, tvId: string): TvDetail | null {
 
 export function searchPanelInfos(
   db: Database,
-  params: { search: string; limit: number; offset: number },
+  params: { search: string; limit: number; offset: number; prebuiltIndex?: CatalogSearchIndex },
 ): { items: PanelInfo[]; totalCount: number } {
-  const clauses: string[] = ['1=1'];
-  const args: (string | number | null)[] = [];
-
-  const q = params.search.trim();
-  if (q) {
-    const like = `%${q}%`;
-    clauses.push(`(
-      PanelId1 LIKE ? COLLATE NOCASE
-      OR COALESCE(PanelId2, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Brand, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Size, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(StickerId, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(MainCof, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(SecondCof, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(Resolution, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(ConnectorType, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(SignalInterface, '') LIKE ? COLLATE NOCASE
-    )`);
-    for (let i = 0; i < 10; i++) args.push(like);
-  }
-
-  const whereSql = clauses.join(' AND ');
-  const countRow = queryOne<{ total: number }>(
-    db,
-    `SELECT COUNT(*) AS total FROM PanelInfos WHERE ${whereSql}`,
-    args,
-  );
-  const rows = queryAll<Record<string, unknown>>(
-    db,
-    `SELECT * FROM PanelInfos
-     WHERE ${whereSql}
-     ORDER BY COALESCE(Brand, '') ASC, PanelId1 ASC
-     LIMIT ? OFFSET ?`,
-    [...args, params.limit, params.offset],
-  );
+  const index = params.prebuiltIndex ?? buildCatalogSearchIndex(db);
+  const tokens = normalizeAndTokenize(params.search);
+  const matched =
+    tokens.length === 0
+      ? index.panels
+      : index.panels.filter((entry) => matchesAllTokens(entry.searchBlob, tokens));
 
   return {
-    items: rows.map(mapPanelRow),
-    totalCount: Number(countRow?.total ?? 0),
+    items: matched.slice(params.offset, params.offset + params.limit).map((e) => e.panel),
+    totalCount: matched.length,
   };
 }
 

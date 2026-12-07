@@ -265,4 +265,10 @@ export interface Translations {
   autoSyncUpdatedToast: string;
   autoSyncLastCheckLabel: string;
   autoSyncNeverChecked: string;
+  clearSearchLabel: string;
+  zeroFilterHintTemplate: string;
+  pageHeaderFinance: string;
+  pageHeaderGuide: string;
+  modelLabel: string;
+  partNumberLabel: string;
 }

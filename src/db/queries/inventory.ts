@@ -1,5 +1,12 @@
 import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder } from '../decimal';
+import {
+  buildCatalogSearchIndex,
+  matchesAllTokens,
+  normalizeAndTokenize,
+  type CatalogSearchIndex,
+  type IndexedPartEntry,
+} from '../searchIndex';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type {
   InventorySortMode,
@@ -19,11 +26,19 @@ export interface InventorySearchParams {
   sortMode?: InventorySortMode;
   limit: number;
   offset: number;
+  prebuiltIndex?: CatalogSearchIndex;
 }
 
 export interface InventorySearchResult {
   items: ProductModel[];
   totalCount: number;
+}
+
+export interface InventoryStatusCounts {
+  all: number;
+  inStock: number;
+  low: number;
+  out: number;
 }
 
 export function getStockStatus(quantity: number): StockStatusLevel {
@@ -54,154 +69,80 @@ export function compareSortIdNatural(
   return cmp !== 0 ? cmp : NATURAL_COLLATOR.compare(aFallback, bFallback);
 }
 
-function getOrderBySql(sortMode: InventorySortMode): string {
-  switch (sortMode) {
-    case 'qty_desc':
-      return 'p.Quantity DESC, p.ProductId1 ASC';
-    case 'qty_asc':
-      return 'p.Quantity ASC, p.ProductId1 ASC';
-    case 'newest':
-      return 'p.rowid DESC';
-    case 'sortIdAsc':
-    default:
-      return 'p.ProductId1 ASC';
-  }
-}
-
-export interface InventoryStatusCounts {
-  all: number;
-  inStock: number;
-  low: number;
-  out: number;
-}
-
-function buildInventoryBaseWhere(
-  search: string,
+function matchesBaseFilter(
+  entry: IndexedPartEntry,
+  tokens: string[],
   typeFilter: string,
-): { clauses: string[]; args: (string | number | null)[] } {
-  const clauses: string[] = ['p.IsArchived = 0'];
-  const args: (string | number | null)[] = [];
-
+): boolean {
   if (typeFilter && typeFilter !== 'ALL') {
-    clauses.push("LOWER(TRIM(COALESCE(p.Type, ''))) = LOWER(TRIM(?))");
-    args.push(typeFilter);
+    const normType = (entry.part.type ?? '').trim().toLowerCase();
+    if (normType !== typeFilter.trim().toLowerCase()) return false;
   }
+  return matchesAllTokens(entry.searchBlob, tokens);
+}
 
-  const q = search.trim();
-  if (q) {
-    const like = `%${q}%`;
-    clauses.push(`(
-      p.ProductId1 LIKE ? COLLATE NOCASE
-      OR COALESCE(p.ProductId2, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.SortId, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.Location, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.Specifications, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.PortLayout, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.LedLayout, '') LIKE ? COLLATE NOCASE
-      OR COALESCE(p.ForSearch, '') LIKE ? COLLATE NOCASE
-      OR EXISTS (
-        SELECT 1
-        FROM ProductTvLinks ptl
-        JOIN TvModels tv ON tv.TvId = ptl.TvId
-        WHERE ptl.ProductId = p.ProductId1
-          AND (
-            tv.TvId LIKE ? COLLATE NOCASE
-            OR COALESCE(tv.TvModelName, '') LIKE ? COLLATE NOCASE
-            OR COALESCE(tv.Model, '') LIKE ? COLLATE NOCASE
-            OR COALESCE(tv.TvBrand, '') LIKE ? COLLATE NOCASE
-            OR COALESCE(tv.ChassisModel, '') LIKE ? COLLATE NOCASE
-          )
-      )
-    )`);
-    for (let i = 0; i < 13; i++) args.push(like);
-  }
-
-  return { clauses, args };
+function matchesStockFilter(part: ProductModel, stockFilter: StockFilterMode): boolean {
+  if (stockFilter === 'in_stock') return part.quantity > 0;
+  if (stockFilter === 'low') return part.quantity >= 1 && part.quantity <= 2;
+  if (stockFilter === 'out') return part.quantity <= 0;
+  if (stockFilter === 'backstock') return part.backstockQty > 0;
+  return true;
 }
 
 export function getInventoryStatusCounts(
   db: Database,
   search: string,
   typeFilter: string,
+  prebuiltIndex?: CatalogSearchIndex,
 ): InventoryStatusCounts {
-  const { clauses, args } = buildInventoryBaseWhere(search, typeFilter);
-  const whereSql = clauses.join(' AND ');
-  const row = queryOne<{
-    allCount: number;
-    inStockCount: number;
-    lowCount: number;
-    outCount: number;
-  }>(
-    db,
-    `SELECT
-       COUNT(*) AS allCount,
-       COALESCE(SUM(CASE WHEN p.Quantity > 0 THEN 1 ELSE 0 END), 0) AS inStockCount,
-       COALESCE(SUM(CASE WHEN p.Quantity BETWEEN 1 AND 2 THEN 1 ELSE 0 END), 0) AS lowCount,
-       COALESCE(SUM(CASE WHEN p.Quantity <= 0 THEN 1 ELSE 0 END), 0) AS outCount
-     FROM ProductModels p
-     WHERE ${whereSql}`,
-    args,
-  );
-  return {
-    all: Number(row?.allCount ?? 0),
-    inStock: Number(row?.inStockCount ?? 0),
-    low: Number(row?.lowCount ?? 0),
-    out: Number(row?.outCount ?? 0),
-  };
+  const index = prebuiltIndex ?? buildCatalogSearchIndex(db);
+  const tokens = normalizeAndTokenize(search);
+  let all = 0;
+  let inStock = 0;
+  let low = 0;
+  let out = 0;
+
+  for (const entry of index.parts) {
+    if (!matchesBaseFilter(entry, tokens, typeFilter)) continue;
+    all += 1;
+    if (entry.part.quantity > 0) inStock += 1;
+    if (entry.part.quantity >= 1 && entry.part.quantity <= 2) low += 1;
+    if (entry.part.quantity <= 0) out += 1;
+  }
+  return { all, inStock, low, out };
 }
 
 export function searchParts(db: Database, params: InventorySearchParams): InventorySearchResult {
-  const { clauses, args } = buildInventoryBaseWhere(params.search, params.typeFilter);
+  const index = params.prebuiltIndex ?? buildCatalogSearchIndex(db);
+  const tokens = normalizeAndTokenize(params.search);
+  const matched = index.parts.filter(
+    (entry) =>
+      matchesBaseFilter(entry, tokens, params.typeFilter) &&
+      matchesStockFilter(entry.part, params.stockFilter),
+  );
 
-  if (params.stockFilter === 'in_stock') {
-    clauses.push('p.Quantity > 0');
-  } else if (params.stockFilter === 'low') {
-    clauses.push('p.Quantity BETWEEN 1 AND 2');
-  } else if (params.stockFilter === 'out') {
-    clauses.push('p.Quantity <= 0');
-  } else if (params.stockFilter === 'backstock') {
-    clauses.push('p.BackstockQty > 0');
-  }
-
-  const whereSql = clauses.join(' AND ');
   const sortMode = params.sortMode ?? 'sortIdAsc';
-
-  if (sortMode === 'sortIdAsc') {
-    const allRows = queryAll<Record<string, unknown>>(
-      db,
-      `SELECT p.* FROM ProductModels p WHERE ${whereSql}`,
-      args,
+  matched.sort((a, b) => {
+    if (sortMode === 'qty_desc') {
+      return b.part.quantity - a.part.quantity || a.part.productId1.localeCompare(b.part.productId1);
+    }
+    if (sortMode === 'qty_asc') {
+      return a.part.quantity - b.part.quantity || a.part.productId1.localeCompare(b.part.productId1);
+    }
+    if (sortMode === 'newest') {
+      return b.rowOrder - a.rowOrder;
+    }
+    return compareSortIdNatural(
+      a.part.sortId,
+      b.part.sortId,
+      a.part.productId1,
+      b.part.productId1,
     );
-    const mapped = allRows.map(mapProductRow);
-    mapped.sort((a, b) =>
-      compareSortIdNatural(a.sortId, b.sortId, a.productId1, b.productId1),
-    );
-    return {
-      items: mapped.slice(params.offset, params.offset + params.limit),
-      totalCount: mapped.length,
-    };
-  }
-
-  const countRow = queryOne<{ total: number }>(
-    db,
-    `SELECT COUNT(*) AS total FROM ProductModels p WHERE ${whereSql}`,
-    args,
-  );
-
-  const orderBySql = getOrderBySql(sortMode);
-  const rows = queryAll<Record<string, unknown>>(
-    db,
-    `SELECT p.*
-     FROM ProductModels p
-     WHERE ${whereSql}
-     ORDER BY ${orderBySql}
-     LIMIT ? OFFSET ?`,
-    [...args, params.limit, params.offset],
-  );
+  });
 
   return {
-    items: rows.map(mapProductRow),
-    totalCount: Number(countRow?.total ?? 0),
+    items: matched.slice(params.offset, params.offset + params.limit).map((e) => e.part),
+    totalCount: matched.length,
   };
 }
 

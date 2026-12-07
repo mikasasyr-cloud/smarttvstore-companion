@@ -1,5 +1,5 @@
-import { Search } from 'lucide-react';
 import { Ltr } from '../../components/Ltr';
+import { SearchBarInput } from '../../components/SearchBarInput';
 import { useI18n } from '../../i18n';
 
 export type TvSubTab = 'models' | 'compat' | 'panels';
@@ -51,19 +51,11 @@ export function TvsSearchHeader({
         ))}
       </div>
 
-      <div className="search-input-wrap">
-        <span className="search-input-icon">
-          <Search size={17} />
-        </span>
-        <input
-          type="search"
-          dir="auto"
-          className="input search-input-padded"
-          value={searchInput}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder={placeholderText}
-        />
-      </div>
+      <SearchBarInput
+        value={searchInput}
+        onChange={onSearchChange}
+        placeholder={placeholderText}
+      />
 
       <div className="text-muted" style={{ fontSize: '0.8rem' }}>
         {showResults ? (

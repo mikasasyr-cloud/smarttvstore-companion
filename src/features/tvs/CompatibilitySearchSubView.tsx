@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 import { Ltr } from '../../components/Ltr';
+import { isBlankOrPlaceholder } from '../../db/decimal';
 import type { UnifiedCompatResult } from '../../db/queries/compatSearch';
 import { getStockStatus } from '../../db/queries/inventory';
 import { useI18n } from '../../i18n';
@@ -53,6 +54,7 @@ export function CompatibilitySearchSubView({
       {results.tvs.map((tv) => {
         const title = [tv.tvBrand, tv.primaryModel].filter(Boolean).join(' ').trim();
         const sub = [tv.tvId, tv.size, tv.panel, tv.tCon].filter(Boolean).join(' · ');
+        const hasVersion = !isBlankOrPlaceholder(tv.versionNo);
         return (
           <button
             key={`tv-${tv.tvId}`}
@@ -66,6 +68,11 @@ export function CompatibilitySearchSubView({
                 <strong style={{ fontSize: '0.94rem' }}>
                   <bdi dir="auto">{title || tv.tvId}</bdi>
                 </strong>
+                {hasVersion && (
+                  <span className="version-chip mono-code">
+                    <Ltr>{tv.versionNo!.trim()}</Ltr>
+                  </span>
+                )}
               </div>
               <div className="compact-row-line2 mono-code">
                 <Ltr>{sub || tv.tvId}</Ltr>

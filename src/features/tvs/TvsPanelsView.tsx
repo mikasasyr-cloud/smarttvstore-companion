@@ -4,6 +4,7 @@ import { PullToRefreshBar } from '../../components/PullToRefreshBar';
 import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
 import { searchUnifiedCompatibility } from '../../db/queries/compatSearch';
 import { searchPanelInfos, searchTvModels } from '../../db/queries/tvs';
+import { buildCatalogSearchIndex } from '../../db/searchIndex';
 import { getSearchableTotals, shouldShowCatalogResults } from '../../db/searchPolicy';
 import type { UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
@@ -89,6 +90,7 @@ export function TvsPanelsView({
   }, [searchInput]);
 
   const totals = useMemo(() => getSearchableTotals(db), [db, dbRevision]);
+  const catalogIndex = useMemo(() => buildCatalogSearchIndex(db), [db, dbRevision]);
   const showResults =
     subTab === 'compat'
       ? debouncedSearch.trim().length > 0
@@ -97,25 +99,25 @@ export function TvsPanelsView({
   const tvResults = useMemo(
     () =>
       subTab === 'models' && showResults
-        ? searchTvModels(db, { search: debouncedSearch, limit, offset: 0 })
+        ? searchTvModels(db, { search: debouncedSearch, limit, offset: 0, prebuiltIndex: catalogIndex })
         : { items: [], totalCount: 0 },
-    [db, dbRevision, subTab, showResults, debouncedSearch, limit],
+    [db, catalogIndex, subTab, showResults, debouncedSearch, limit],
   );
 
   const panelResults = useMemo(
     () =>
       subTab === 'panels' && showResults
-        ? searchPanelInfos(db, { search: debouncedSearch, limit, offset: 0 })
+        ? searchPanelInfos(db, { search: debouncedSearch, limit, offset: 0, prebuiltIndex: catalogIndex })
         : { items: [], totalCount: 0 },
-    [db, dbRevision, subTab, showResults, debouncedSearch, limit],
+    [db, catalogIndex, subTab, showResults, debouncedSearch, limit],
   );
 
   const compatResults = useMemo(
     () =>
       subTab === 'compat' && showResults
-        ? searchUnifiedCompatibility(db, debouncedSearch)
+        ? searchUnifiedCompatibility(db, debouncedSearch, catalogIndex)
         : { tvs: [], panels: [], parts: [] },
-    [db, dbRevision, subTab, showResults, debouncedSearch],
+    [db, catalogIndex, subTab, showResults, debouncedSearch],
   );
 
   const activeCount =

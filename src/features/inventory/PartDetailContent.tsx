@@ -9,7 +9,9 @@ import {
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { Ltr } from '../../components/Ltr';
+import { isBlankOrPlaceholder } from '../../db/decimal';
 import { getPartDetail } from '../../db/queries/inventory';
+import { matchesAllTokens, normalizeAndTokenize, normalizeSearchText } from '../../db/searchIndex';
 import type { TvModel, UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { formatDocStatus, formatUnitLabel, getPartTypeColor } from '../../i18n/labels';
@@ -34,23 +36,22 @@ interface PartDetailContentProps {
 }
 
 function doesTvMatchSearch(tv: TvModel, searchQuery?: string): boolean {
-  const clean = searchQuery?.trim().toLowerCase();
-  if (!clean) return false;
-  const tokens = clean.split(/\s+/).filter(Boolean);
+  const tokens = normalizeAndTokenize(searchQuery ?? '');
   if (tokens.length === 0) return false;
-  const haystack = [
-    tv.tvId,
-    tv.tvBrand,
-    tv.primaryModel,
-    tv.model,
-    tv.chassisModel,
-    tv.panel,
-    tv.versionNo,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-  return tokens.every((tok) => haystack.includes(tok));
+  const haystack = normalizeSearchText(
+    [
+      tv.tvId,
+      tv.tvBrand,
+      tv.primaryModel,
+      tv.model,
+      tv.chassisModel,
+      tv.panel,
+      tv.versionNo,
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+  return matchesAllTokens(haystack, tokens);
 }
 
 export function PartDetailContent({
@@ -197,8 +198,9 @@ export function PartDetailContent({
           <div className="compact-list">
             {linkedTvs.map((tv) => {
               const title = [tv.tvBrand, tv.primaryModel].filter(Boolean).join(' ').trim();
-              const sub = [tv.tvId, tv.size, tv.versionNo].filter(Boolean).join(' · ');
+              const sub = [tv.tvId, tv.size].filter(Boolean).join(' · ');
               const isMatched = doesTvMatchSearch(tv, searchQuery);
+              const hasVersion = !isBlankOrPlaceholder(tv.versionNo);
               return (
                 <button
                   key={tv.tvId}
@@ -216,6 +218,11 @@ export function PartDetailContent({
                         <span className="badge badge-warning">
                           <AlertTriangle size={13} />
                           <span>{t.unnamedTvBadge}</span>
+                        </span>
+                      )}
+                      {hasVersion && (
+                        <span className="version-chip mono-code">
+                          <Ltr>{tv.versionNo!.trim()}</Ltr>
                         </span>
                       )}
                       {isMatched && (

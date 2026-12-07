@@ -1,8 +1,8 @@
 import type { Database } from 'sql.js';
-import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { PullToRefreshBar } from '../../components/PullToRefreshBar';
+import { SearchBarInput } from '../../components/SearchBarInput';
 import {
   getMasterPrefixes,
   getShopGuideRules,
@@ -148,19 +148,11 @@ export function GuideView({
             </button>
           </div>
 
-          <div className="search-input-wrap">
-            <span className="search-input-icon">
-              <Search size={17} />
-            </span>
-            <input
-              type="search"
-              dir="auto"
-              className="input search-input-padded"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchGuidePlaceholder}
-            />
-          </div>
+          <SearchBarInput
+            value={search}
+            onChange={setSearch}
+            placeholder={t.searchGuidePlaceholder}
+          />
 
           {subTab === 'prefixes' && (
             <div className="chip-scroll">

@@ -1,7 +1,8 @@
 import type { Database } from 'sql.js';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
+import { SearchBarInput } from '../../components/SearchBarInput';
 import { formatMoney } from '../../db/decimal';
 import { getPartyBalances } from '../../db/queries/parties';
 import { useI18n } from '../../i18n';
@@ -39,19 +40,11 @@ export function FinancePartiesSubView({
     <div className="split-layout">
       <div className="stack-md">
         <div className="sticky-search-card stack-sm">
-          <div className="search-input-wrap">
-            <span className="search-input-icon">
-              <Search size={17} />
-            </span>
-            <input
-              type="search"
-              dir="auto"
-              className="input search-input-padded"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchPartiesPlaceholder}
-            />
-          </div>
+          <SearchBarInput
+            value={search}
+            onChange={setSearch}
+            placeholder={t.searchPartiesPlaceholder}
+          />
 
           <div className="segmented">
             {(
