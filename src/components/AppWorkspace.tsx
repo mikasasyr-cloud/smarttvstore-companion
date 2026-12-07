@@ -5,6 +5,7 @@ import { InventoryView } from '../features/inventory/InventoryView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { TvsPanelsView } from '../features/tvs/TvsPanelsView';
 import type { AuthSession, DbMetadata, StoreSettingsProfile } from '../db/types';
+import type { AutoSyncIntervalSec } from '../sync/syncConfig';
 import type { CompanionFinancePayload } from '../sync/types';
 import type { NavTab } from './NavShell';
 
@@ -19,12 +20,15 @@ interface AppWorkspaceProps {
   canServerSync: boolean;
   syncing: boolean;
   lastSyncIso: string;
+  autoSyncEnabled: boolean;
+  autoSyncIntervalSec: AutoSyncIntervalSec;
   decryptedFinance: CompanionFinancePayload | null;
   hasCachedEncryptedFinance: boolean;
   jumpTvId: string | null;
   onClearJumpTv: () => void;
   onJumpToTv: (tvId: string) => void;
   onCopy: (text: string) => void;
+  onChangeAutoSync: (enabled: boolean, intervalSec: AutoSyncIntervalSec) => void;
   onTriggerSync: () => void;
   onSelectDbFile: (file: File) => void;
   onStockAdjusted: (partId: string, newQty: number) => Promise<void>;
@@ -46,12 +50,15 @@ export function AppWorkspace({
   canServerSync,
   syncing,
   lastSyncIso,
+  autoSyncEnabled,
+  autoSyncIntervalSec,
   decryptedFinance,
   hasCachedEncryptedFinance,
   jumpTvId,
   onClearJumpTv,
   onJumpToTv,
   onCopy,
+  onChangeAutoSync,
   onTriggerSync,
   onSelectDbFile,
   onStockAdjusted,
@@ -147,6 +154,10 @@ export function AppWorkspace({
       profile={profile}
       session={session}
       syncing={syncing}
+      lastSyncIso={lastSyncIso}
+      autoSyncEnabled={autoSyncEnabled}
+      autoSyncIntervalSec={autoSyncIntervalSec}
+      onChangeAutoSync={onChangeAutoSync}
       onSyncNow={onTriggerSync}
       onRequestUnlock={onRequestUnlock}
       onLockNow={onLockNow}

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Trash2, X } from 'l
 import { useState } from 'react';
 import { useI18n } from '../../i18n';
 import { verifyAdminPasswordForDelete } from '../../security/passwordVerifier';
+import { useSyncBlocker } from '../../sync/syncBlockers';
 
 interface ConfirmDeleteDbModalProps {
   open: boolean;
@@ -25,6 +26,8 @@ export function ConfirmDeleteDbModal({
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useSyncBlocker(open);
 
   if (!open) return null;
 

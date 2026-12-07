@@ -1,6 +1,11 @@
 const SYNC_URL_KEY = 'stvs_sync_server_url_v1';
 const SYNC_ETAG_KEY = 'stvs_sync_db_etag_v1';
 const SYNC_CHECKED_AT_KEY = 'stvs_sync_last_checked_v1';
+const AUTO_SYNC_ENABLED_KEY = 'stvs_auto_sync_enabled_v1';
+const AUTO_SYNC_INTERVAL_KEY = 'stvs_auto_sync_interval_sec_v1';
+
+export type AutoSyncIntervalSec = 15 | 20 | 30 | 60;
+export const AUTO_SYNC_INTERVAL_OPTIONS: readonly AutoSyncIntervalSec[] = [15, 20, 30, 60];
 
 function getStorage(): Storage | null {
   try {
@@ -78,4 +83,24 @@ export function isMixedContentBlocked(serverUrl: string): boolean {
     window.location?.protocol === 'https:' &&
     /^http:\/\//i.test(serverUrl.trim())
   );
+}
+
+export function getAutoSyncEnabled(): boolean {
+  return getStorage()?.getItem(AUTO_SYNC_ENABLED_KEY) !== 'false';
+}
+
+export function setAutoSyncEnabled(enabled: boolean): void {
+  getStorage()?.setItem(AUTO_SYNC_ENABLED_KEY, enabled ? 'true' : 'false');
+}
+
+export function getAutoSyncIntervalSec(): AutoSyncIntervalSec {
+  const raw = Number(getStorage()?.getItem(AUTO_SYNC_INTERVAL_KEY));
+  if (raw === 15 || raw === 20 || raw === 30 || raw === 60) {
+    return raw;
+  }
+  return 20;
+}
+
+export function setAutoSyncIntervalSec(sec: AutoSyncIntervalSec): void {
+  getStorage()?.setItem(AUTO_SYNC_INTERVAL_KEY, String(sec));
 }

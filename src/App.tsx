@@ -1,26 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { AppEntryGate } from './components/AppEntryGate';
 import { AppModals } from './components/AppModals';
 import { AppWorkspace } from './components/AppWorkspace';
-import { LoginScreen } from './components/LoginScreen';
 import { NavShell, type NavTab } from './components/NavShell';
 import { TopBar } from './components/TopBar';
-import { WelcomeEmptyState } from './components/WelcomeEmptyState';
+import { useAppSessionState } from './components/useAppSessionEffects';
 import { getStoreSettingsProfile } from './db/queries/settings';
-import type { AuthSession } from './db/types';
 import { useCompanionDb } from './db/useCompanionDb';
 import { useI18n } from './i18n';
-import { getAutoLockOnBackground } from './security/pinStore';
+import { hasActiveServerToken } from './security/sessionStore';
 import {
-  hasActiveServerToken,
-  loadAuthSession,
-  saveAuthSession,
-} from './security/sessionStore';
-import { getSyncServerUrl } from './sync/syncConfig';
+  getAutoSyncEnabled,
+  getAutoSyncIntervalSec,
+  getSyncServerUrl,
+  type AutoSyncIntervalSec,
+} from './sync/syncConfig';
+import { useAutoSync } from './sync/useAutoSync';
 import { useServerSync } from './sync/useServerSync';
 
 export function App() {
   const { t, lang } = useI18n();
-  const [session, setSession] = useState<AuthSession | null>(() => loadAuthSession());
   const [serverConnectFlow, setServerConnectFlow] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('inventory');
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -29,6 +28,10 @@ export function App() {
   const [financeModalErr, setFinanceModalErr] = useState<string | null>(null);
   const [jumpTvId, setJumpTvId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [autoSyncEnabled, setAutoSyncEnabledState] = useState(getAutoSyncEnabled);
+  const [autoSyncIntervalSec, setAutoSyncIntervalSecState] = useState<AutoSyncIntervalSec>(
+    getAutoSyncIntervalSec,
+  );
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -64,6 +67,7 @@ export function App() {
     lang,
     onToast: showToast,
     syncSuccessMsg: t.syncSuccessToast,
+    autoSyncUpdatedMsg: t.autoSyncUpdatedToast,
     alreadyUpToDateMsg: t.alreadyUpToDateToast,
   });
 
@@ -75,41 +79,21 @@ export function App() {
     [showToast, t.copySuccess],
   );
 
-  const updateSession = useCallback(
-    (next: AuthSession | null) => {
-      setSession(next);
-      saveAuthSession(next);
-      if (!next) wipeFinanceFromRam();
-    },
-    [wipeFinanceFromRam],
-  );
-
-  useEffect(() => {
-    function handleVisibility() {
-      if (
-        document.visibilityState === 'hidden' &&
-        getAutoLockOnBackground() &&
-        session?.role === 'Admin' &&
-        !session.isPrivacyLocked
-      ) {
-        updateSession({ ...session, isPrivacyLocked: true });
-      }
-    }
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [session, updateSession]);
-
-  useEffect(() => {
-    function handleUnauthorized() {
-      updateSession(null);
-    }
-    window.addEventListener('stvs:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('stvs:unauthorized', handleUnauthorized);
-  }, [updateSession]);
+  const { session, updateSession } = useAppSessionState(wipeFinanceFromRam);
 
   const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db, dbRevision]);
   const serverUrl = getSyncServerUrl();
   const canServerSync = Boolean(serverUrl && hasActiveServerToken(session));
+
+  const { notifyManualSyncSuccess } = useAutoSync({
+    enabled: autoSyncEnabled,
+    intervalSec: autoSyncIntervalSec,
+    hasLocalDb: Boolean(db),
+    canServerSync,
+    session,
+    modalBlocked: pinModalOpen || financeModalMode !== null,
+    syncWithSession,
+  });
 
   const handleTriggerSync = useCallback(() => {
     if (!session || !canServerSync) return;
@@ -118,19 +102,10 @@ export function App() {
       setFinanceModalMode('sync');
       return;
     }
-    void syncWithSession(session);
-  }, [session, canServerSync, syncWithSession]);
-
-  if ((!db || !metadata || !profile) && !serverConnectFlow) {
-    return (
-      <WelcomeEmptyState
-        loading={loadingDb}
-        errorMessage={dbError}
-        onSelectFile={(file) => void selectDbFile(file)}
-        onConnectServer={() => setServerConnectFlow(true)}
-      />
-    );
-  }
+    void syncWithSession(session).then((outcome) => {
+      if (outcome !== 'skipped') notifyManualSyncSuccess();
+    });
+  }, [session, canServerSync, syncWithSession, notifyManualSyncSuccess]);
 
   const displayStoreName = profile
     ? lang === 'ar'
@@ -138,30 +113,34 @@ export function App() {
       : profile.storeNameEn || profile.storeName
     : t.appTitle;
 
-  if (!session || !db || !metadata || !profile) {
+  const needsGate = !db || !metadata || !profile || !session;
+  if (needsGate) {
     return (
-      <LoginScreen
+      <AppEntryGate
         db={db}
+        metadata={metadata}
+        profile={profile}
+        session={session}
+        serverConnectFlow={serverConnectFlow}
+        loadingDb={loadingDb}
+        dbError={dbError}
         storeName={displayStoreName}
-        onBackToWelcome={!db ? () => setServerConnectFlow(false) : undefined}
+        onSetServerConnectFlow={setServerConnectFlow}
+        onSelectFile={(file) => void selectDbFile(file)}
         onOnlineLoginSuccess={async (nextSession, password) => {
           await syncWithSession(nextSession, password);
+          notifyManualSyncSuccess();
           updateSession(nextSession);
           setServerConnectFlow(false);
           setActiveTab('inventory');
         }}
         onOfflineLoginSuccess={async (userName, role, password) => {
           if (role === 'Admin') {
-            try {
-              await decryptCachedFinance(password);
-            } catch {
-              // Ignore if no matching encrypted bundle cached
-            }
+            await decryptCachedFinance(password).catch(() => false);
           }
           updateSession({ userName, role, isPrivacyLocked: role !== 'Admin' });
           setActiveTab('inventory');
         }}
-        onSelectDbFile={(file) => void selectDbFile(file)}
       />
     );
   }
@@ -221,6 +200,8 @@ export function App() {
             canServerSync={canServerSync}
             syncing={syncing}
             lastSyncIso={lastSyncCheckedAt || metadata.importedAtIso}
+            autoSyncEnabled={autoSyncEnabled}
+            autoSyncIntervalSec={autoSyncIntervalSec}
             decryptedFinance={decryptedFinance}
             hasCachedEncryptedFinance={hasCachedEncryptedFinance}
             jumpTvId={jumpTvId}
@@ -230,6 +211,10 @@ export function App() {
               setActiveTab('tvs');
             }}
             onCopy={handleCopy}
+            onChangeAutoSync={(enabled, sec) => {
+              setAutoSyncEnabledState(enabled);
+              setAutoSyncIntervalSecState(sec);
+            }}
             onTriggerSync={handleTriggerSync}
             onSelectDbFile={(file) => void selectDbFile(file)}
             onStockAdjusted={async (partId, newQty) => {
@@ -287,7 +272,8 @@ export function App() {
           setFinanceModalErr(null);
           try {
             if (financeModalMode === 'sync') {
-              await syncWithSession(session, password);
+              const outcome = await syncWithSession(session, password);
+              if (outcome !== 'skipped') notifyManualSyncSuccess();
             } else {
               await decryptCachedFinance(password);
             }

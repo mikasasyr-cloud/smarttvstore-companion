@@ -2,6 +2,7 @@ import { ArrowDownCircle, ArrowUpCircle, Minus, Plus, WifiOff } from 'lucide-rea
 import { useEffect, useState } from 'react';
 import type { UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
+import { useSyncBlocker } from '../../sync/syncBlockers';
 import { adjustPartStockOnServer, SyncApiError } from '../../sync/syncClient';
 import {
   canUserSeeStockAdjust,
@@ -35,19 +36,26 @@ export function StockAdjustBar({
   const [selectedPresetId, setSelectedPresetId] = useState(getPresetsForMode('deduct')[0].id);
   const [noteInput, setNoteInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [formFocused, setFormFocused] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const canSee = canUserSeeStockAdjust(userRole);
+  const isConnected = Boolean(serverUrl && authToken);
+  const isActivelyEditing =
+    canSee && isConnected && (busy || formFocused || amount !== 1 || noteInput.trim().length > 0);
+  useSyncBlocker(isActivelyEditing);
 
   useEffect(() => {
     setMode('deduct');
     setAmount(1);
     setSelectedPresetId(getPresetsForMode('deduct')[0].id);
     setNoteInput('');
+    setFormFocused(false);
     setErrorMsg(null);
   }, [partId]);
 
-  if (!canUserSeeStockAdjust(userRole)) return null;
+  if (!canSee) return null;
 
-  const isConnected = Boolean(serverUrl && authToken);
   if (!isConnected) {
     return (
       <div
@@ -106,7 +114,15 @@ export function StockAdjustBar({
   }
 
   return (
-    <div className="card stock-adjust-card stack-sm">
+    <div
+      className="card stock-adjust-card stack-sm"
+      onFocusCapture={() => setFormFocused(true)}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setFormFocused(false);
+        }
+      }}
+    >
       <div className="segmented">
         <button
           type="button"

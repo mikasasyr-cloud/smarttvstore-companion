@@ -1,6 +1,8 @@
 import type { Database } from 'sql.js';
 import type { UserRoleKind } from '../../db/types';
+import { useSyncBlocker } from '../../sync/syncBlockers';
 import { PartDetailContent } from './PartDetailContent';
+import { canUserSeeStockAdjust } from './stockAdjustReasons';
 
 interface PartDetailSheetProps {
   db: Database;
@@ -33,6 +35,7 @@ export function PartDetailSheet({
   onSelectTv,
   onStockAdjusted,
 }: PartDetailSheetProps) {
+  useSyncBlocker(Boolean(productId1 && canUserSeeStockAdjust(userRole)));
   if (!productId1) return null;
 
   return (

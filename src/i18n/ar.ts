@@ -258,4 +258,11 @@ export const ar: Translations = {
   passwordVerifiedLabel: 'تم التحقق من كلمة مرور المدير',
   confirmDeleteFinalBtn: 'تأكيد الحذف النهائي',
   wrongAdminPasswordError: 'كلمة مرور المدير غير صحيحة.',
+  autoSyncLabel: 'المزامنة الصامتة التلقائية',
+  autoSyncDesc: 'فحص التحديثات عبر ETag / 304 تلقائياً أثناء فتح التطبيق.',
+  autoSyncIntervalLabel: 'فترة الفحص',
+  autoSyncOffOption: 'متوقف',
+  autoSyncUpdatedToast: 'تم تحديث البيانات تلقائياً',
+  autoSyncLastCheckLabel: 'آخر فحص',
+  autoSyncNeverChecked: 'لم يتم الفحص بعد',
 };

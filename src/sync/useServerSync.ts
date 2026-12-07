@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadEncryptedFinanceBundle,
   saveEncryptedFinanceBundle,
@@ -21,12 +21,19 @@ import {
 } from './syncConfig';
 import type { CompanionFinancePayload } from './types';
 
+export type SyncRunOutcome = 'synced' | 'not_modified' | 'skipped';
+
 interface UseServerSyncParams {
-  importDbBytes: (bytes: Uint8Array, fileName: string) => Promise<boolean>;
+  importDbBytes: (
+    bytes: Uint8Array,
+    fileName: string,
+    options?: { silent?: boolean },
+  ) => Promise<boolean>;
   hasLocalDb: boolean;
   lang: Lang;
   onToast: (msg: string) => void;
   syncSuccessMsg: string;
+  autoSyncUpdatedMsg: string;
   alreadyUpToDateMsg: string;
 }
 
@@ -36,8 +43,10 @@ export function useServerSync({
   lang,
   onToast,
   syncSuccessMsg,
+  autoSyncUpdatedMsg,
   alreadyUpToDateMsg,
 }: UseServerSyncParams) {
+  const inFlightRef = useRef(false);
   const [syncing, setSyncing] = useState(false);
   const [decryptedFinance, setDecryptedFinance] =
     useState<CompanionFinancePayload | null>(null);
@@ -79,11 +88,19 @@ export function useServerSync({
   }, []);
 
   const syncWithSession = useCallback(
-    async (targetSession: AuthSession, adminPassword?: string) => {
+    async (
+      targetSession: AuthSession,
+      adminPassword?: string,
+      options?: { silent?: boolean },
+    ): Promise<SyncRunOutcome> => {
       const serverUrl = getSyncServerUrl();
-      if (!serverUrl || !targetSession.token) return false;
+      if (!serverUrl || !targetSession.token) return 'skipped';
+      if (inFlightRef.current) return 'skipped';
 
-      setSyncing(true);
+      const silent = Boolean(options?.silent);
+      inFlightRef.current = true;
+      if (!silent) setSyncing(true);
+
       try {
         const cachedEtag = hasLocalDb ? getSyncDbEtag() : '';
         const dbRes = await downloadSanitizedDb(
@@ -98,34 +115,39 @@ export function useServerSync({
           setLastSyncCheckedAt(nowIso);
           setLastSyncCheckedAtState(nowIso);
 
-          if (targetSession.role !== 'Admin') {
-            await saveEncryptedFinanceBundle(null);
-            setDecryptedFinance(null);
-            setHasCachedEncryptedFinance(false);
-          } else if (adminPassword && !decryptedFinance) {
-            const cachedOk = await decryptCachedFinance(adminPassword).catch(() => false);
-            if (!cachedOk) {
-              const bundleRecord = await fetchEncryptedFinanceBundle(
-                serverUrl,
-                targetSession.token,
-                adminPassword,
-              );
-              await saveEncryptedFinanceBundle(bundleRecord);
-              setHasCachedEncryptedFinance(true);
-              const payload = await decryptFinanceEnvelope(
-                bundleRecord.financeBundle,
-                adminPassword,
-              );
-              setDecryptedFinance(payload);
+          if (!silent) {
+            if (targetSession.role !== 'Admin') {
+              await saveEncryptedFinanceBundle(null);
+              setDecryptedFinance(null);
+              setHasCachedEncryptedFinance(false);
+            } else if (adminPassword && !decryptedFinance) {
+              const cachedOk = await decryptCachedFinance(adminPassword).catch(() => false);
+              if (!cachedOk) {
+                const bundleRecord = await fetchEncryptedFinanceBundle(
+                  serverUrl,
+                  targetSession.token,
+                  adminPassword,
+                );
+                await saveEncryptedFinanceBundle(bundleRecord);
+                setHasCachedEncryptedFinance(true);
+                const payload = await decryptFinanceEnvelope(
+                  bundleRecord.financeBundle,
+                  adminPassword,
+                );
+                setDecryptedFinance(payload);
+              }
             }
+            onToast(alreadyUpToDateMsg);
           }
-
-          onToast(alreadyUpToDateMsg);
-          return true;
+          return 'not_modified';
         }
 
-        const imported = await importDbBytes(dbRes.bytes, 'SmartTVStore_companion.db');
-        if (!imported) return false;
+        const imported = await importDbBytes(
+          dbRes.bytes,
+          'SmartTVStore_companion.db',
+          { silent },
+        );
+        if (!imported) return 'skipped';
 
         if (dbRes.etag) {
           setSyncDbEtag(dbRes.etag);
@@ -139,7 +161,7 @@ export function useServerSync({
           await saveEncryptedFinanceBundle(null);
           setDecryptedFinance(null);
           setHasCachedEncryptedFinance(false);
-        } else if (adminPassword) {
+        } else if (adminPassword && !silent) {
           const bundleRecord = await fetchEncryptedFinanceBundle(
             serverUrl,
             targetSession.token,
@@ -154,25 +176,29 @@ export function useServerSync({
           setDecryptedFinance(payload);
         }
 
-        onToast(syncSuccessMsg);
-        return true;
+        onToast(silent ? autoSyncUpdatedMsg : syncSuccessMsg);
+        return 'synced';
       } catch (err) {
-        const msg =
-          err instanceof SyncApiError
-            ? lang === 'ar'
-              ? err.messageAr
-              : err.messageEn
-            : err instanceof Error
-              ? err.message
-              : 'Sync failed';
-        onToast(msg);
+        if (!silent) {
+          const msg =
+            err instanceof SyncApiError
+              ? lang === 'ar'
+                ? err.messageAr
+                : err.messageEn
+              : err instanceof Error
+                ? err.message
+                : 'Sync failed';
+          onToast(msg);
+        }
         throw err;
       } finally {
-        setSyncing(false);
+        inFlightRef.current = false;
+        if (!silent) setSyncing(false);
       }
     },
     [
       alreadyUpToDateMsg,
+      autoSyncUpdatedMsg,
       decryptCachedFinance,
       decryptedFinance,
       hasLocalDb,

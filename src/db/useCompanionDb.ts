@@ -51,9 +51,12 @@ export function useCompanionDb(
   }, []);
 
   const importDbBytes = useCallback(
-    async (bytes: Uint8Array, fileName: string) => {
-      setLoadingDb(true);
-      setDbError(null);
+    async (bytes: Uint8Array, fileName: string, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setLoadingDb(true);
+        setDbError(null);
+      }
       try {
         const opened = await openDatabaseFromBytes(bytes);
         const counts = extractDbCounts(opened);
@@ -72,16 +75,20 @@ export function useCompanionDb(
         setDbRevision((r) => r + 1);
         return true;
       } catch (err) {
-        const detail = err instanceof Error ? err.message : String(err);
-        const msg =
-          err instanceof InvalidDatabaseError
-            ? err.message
-            : `${invalidDbFallbackMsg} (${detail})`;
-        setDbError(msg);
-        onToast(msg);
+        if (!silent) {
+          const detail = err instanceof Error ? err.message : String(err);
+          const msg =
+            err instanceof InvalidDatabaseError
+              ? err.message
+              : `${invalidDbFallbackMsg} (${detail})`;
+          setDbError(msg);
+          onToast(msg);
+        }
         return false;
       } finally {
-        setLoadingDb(false);
+        if (!silent) {
+          setLoadingDb(false);
+        }
       }
     },
     [invalidDbFallbackMsg, onToast],

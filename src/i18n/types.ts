@@ -258,4 +258,11 @@ export interface Translations {
   passwordVerifiedLabel: string;
   confirmDeleteFinalBtn: string;
   wrongAdminPasswordError: string;
+  autoSyncLabel: string;
+  autoSyncDesc: string;
+  autoSyncIntervalLabel: string;
+  autoSyncOffOption: string;
+  autoSyncUpdatedToast: string;
+  autoSyncLastCheckLabel: string;
+  autoSyncNeverChecked: string;
 }

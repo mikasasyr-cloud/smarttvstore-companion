@@ -258,4 +258,11 @@ export const en: Translations = {
   passwordVerifiedLabel: 'Admin password verified',
   confirmDeleteFinalBtn: 'Confirm Final Delete',
   wrongAdminPasswordError: 'Incorrect Admin password.',
+  autoSyncLabel: 'Silent Auto-Sync',
+  autoSyncDesc: 'Check for updates silently via ETag / 304 while the app is open.',
+  autoSyncIntervalLabel: 'Check Interval',
+  autoSyncOffOption: 'Off',
+  autoSyncUpdatedToast: 'Auto-synced latest data',
+  autoSyncLastCheckLabel: 'Last check',
+  autoSyncNeverChecked: 'Not checked yet',
 };

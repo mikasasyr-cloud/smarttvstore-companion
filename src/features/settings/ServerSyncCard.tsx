@@ -2,12 +2,24 @@ import { CheckCircle2, RefreshCw, Server, Wifi, WifiOff } from 'lucide-react';
 import { useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { useI18n } from '../../i18n';
+import { formatRelativeTime } from '../../i18n/labels';
 import { pingSyncServer, SyncApiError } from '../../sync/syncClient';
-import { getSyncServerUrl, setSyncServerUrl } from '../../sync/syncConfig';
+import {
+  AUTO_SYNC_INTERVAL_OPTIONS,
+  getSyncServerUrl,
+  setAutoSyncEnabled,
+  setAutoSyncIntervalSec,
+  setSyncServerUrl,
+  type AutoSyncIntervalSec,
+} from '../../sync/syncConfig';
 
 interface ServerSyncCardProps {
   hasActiveToken: boolean;
   syncing: boolean;
+  lastSyncIso: string;
+  autoSyncEnabled: boolean;
+  autoSyncIntervalSec: AutoSyncIntervalSec;
+  onChangeAutoSync: (enabled: boolean, intervalSec: AutoSyncIntervalSec) => void;
   onSyncNow: () => void;
   onRequireServerLogin: () => void;
 }
@@ -15,6 +27,10 @@ interface ServerSyncCardProps {
 export function ServerSyncCard({
   hasActiveToken,
   syncing,
+  lastSyncIso,
+  autoSyncEnabled,
+  autoSyncIntervalSec,
+  onChangeAutoSync,
   onSyncNow,
   onRequireServerLogin,
 }: ServerSyncCardProps) {
@@ -25,6 +41,10 @@ export function ServerSyncCard({
     ok: boolean;
     message: string;
   } | null>(null);
+
+  const lastCheckLabel = lastSyncIso
+    ? formatRelativeTime(lastSyncIso, t)
+    : t.autoSyncNeverChecked;
 
   async function handleTestConnection() {
     const saved = setSyncServerUrl(urlInput);
@@ -126,6 +146,68 @@ export function ServerSyncCard({
             <span>{t.serverSignInToSyncBtn}</span>
           </button>
         )}
+      </div>
+
+      <div
+        className="stack-sm"
+        style={{
+          borderTop: '1px solid var(--border-subtle)',
+          paddingTop: '0.65rem',
+          marginTop: '0.2rem',
+        }}
+      >
+        <label className="row-between" style={{ cursor: 'pointer', gap: '0.75rem' }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600 }}>{t.autoSyncLabel}</div>
+            <div className="text-muted">{t.autoSyncDesc}</div>
+          </div>
+          <input
+            type="checkbox"
+            checked={autoSyncEnabled}
+            style={{ width: '1.35rem', height: '1.35rem', flexShrink: 0 }}
+            onChange={(e) => {
+              const next = e.target.checked;
+              setAutoSyncEnabled(next);
+              onChangeAutoSync(next, autoSyncIntervalSec);
+            }}
+          />
+        </label>
+
+        <div className="row-between" style={{ gap: '0.5rem' }}>
+          <span className="text-muted">{t.autoSyncIntervalLabel}</span>
+          <div className="row-wrap" style={{ gap: '0.35rem' }}>
+            {AUTO_SYNC_INTERVAL_OPTIONS.map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                className={`chip reason-pill ${
+                  autoSyncEnabled && autoSyncIntervalSec === sec ? 'active' : ''
+                }`}
+                onClick={() => {
+                  setAutoSyncEnabled(true);
+                  setAutoSyncIntervalSec(sec);
+                  onChangeAutoSync(true, sec);
+                }}
+              >
+                <Ltr>{sec}s</Ltr>
+              </button>
+            ))}
+            <button
+              type="button"
+              className={`chip reason-pill ${!autoSyncEnabled ? 'active' : ''}`}
+              onClick={() => {
+                setAutoSyncEnabled(false);
+                onChangeAutoSync(false, autoSyncIntervalSec);
+              }}
+            >
+              {t.autoSyncOffOption}
+            </button>
+          </div>
+        </div>
+
+        <div className="text-muted" style={{ fontSize: '0.78rem' }}>
+          {t.autoSyncLastCheckLabel}: {lastCheckLabel}
+        </div>
       </div>
     </div>
   );

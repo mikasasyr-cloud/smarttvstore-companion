@@ -13,6 +13,7 @@ import { Ltr } from '../../components/Ltr';
 import type { AuthSession, DbMetadata, StoreSettingsProfile } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { hasActiveServerToken } from '../../security/sessionStore';
+import type { AutoSyncIntervalSec } from '../../sync/syncConfig';
 import { getDbFileInputAccept } from '../../utils/filePicker';
 import { ConfirmDeleteDbModal } from './ConfirmDeleteDbModal';
 import { InstallAppCard } from './InstallAppCard';
@@ -25,6 +26,10 @@ interface SettingsViewProps {
   profile: StoreSettingsProfile;
   session: AuthSession;
   syncing: boolean;
+  lastSyncIso: string;
+  autoSyncEnabled: boolean;
+  autoSyncIntervalSec: AutoSyncIntervalSec;
+  onChangeAutoSync: (enabled: boolean, intervalSec: AutoSyncIntervalSec) => void;
   onSyncNow: () => void;
   onRequestUnlock: () => void;
   onLockNow: () => void;
@@ -39,6 +44,10 @@ export function SettingsView({
   profile,
   session,
   syncing,
+  lastSyncIso,
+  autoSyncEnabled,
+  autoSyncIntervalSec,
+  onChangeAutoSync,
   onSyncNow,
   onRequestUnlock,
   onLockNow,
@@ -58,6 +67,10 @@ export function SettingsView({
       <ServerSyncCard
         hasActiveToken={hasActiveServerToken(session)}
         syncing={syncing}
+        lastSyncIso={lastSyncIso}
+        autoSyncEnabled={autoSyncEnabled}
+        autoSyncIntervalSec={autoSyncIntervalSec}
+        onChangeAutoSync={onChangeAutoSync}
         onSyncNow={onSyncNow}
         onRequireServerLogin={onSignOut}
       />
