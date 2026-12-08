@@ -1,15 +1,5 @@
 import type { Database } from 'sql.js';
-import {
-  ArrowLeft,
-  Eye,
-  EyeOff,
-  FileUp,
-  Globe,
-  LogIn,
-  Server,
-  ShieldAlert,
-  User,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, FileUp, Globe, LogIn, Server, ShieldAlert, User } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { listAppUsers } from '../db/queries/users';
 import type { AuthSession, UserRoleKind } from '../db/types';
@@ -20,6 +10,13 @@ import { resetPinLockout } from '../security/pinStore';
 import { loginWithSyncServer } from '../sync/syncClient';
 import { getSyncServerUrl, setSyncServerUrl } from '../sync/syncConfig';
 import { getDbFileInputAccept } from '../utils/filePicker';
+
+function isValidHttpUrl(raw: string): boolean {
+  try {
+    const p = new URL(raw.trim()).protocol;
+    return p === 'http:' || p === 'https:';
+  } catch { return false; }
+}
 
 interface LoginScreenProps {
   db: Database | null;
@@ -48,6 +45,7 @@ export function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const hasValidServerUrl = isValidHttpUrl(serverUrl);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -172,6 +170,11 @@ export function LoginScreen({
                 autoCorrect="off"
                 spellCheck={false}
               />
+              {hasValidServerUrl && (
+                <span className="login-field-status-ok" aria-hidden="true">
+                  <CheckCircle2 size={16} />
+                </span>
+              )}
             </div>
           </div>
 
@@ -237,16 +240,9 @@ export function LoginScreen({
                 aria-label={showPassword ? 'Hide' : 'Show'}
                 onClick={() => setShowPassword((v) => !v)}
                 style={{
-                  position: 'absolute',
-                  insetInlineEnd: '0.35rem',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  border: 'none',
-                  background: 'transparent',
-                  cursor: 'pointer',
-                  padding: '0.4rem',
-                  color: 'var(--text-secondary)',
-                  display: 'inline-flex',
+                  position: 'absolute', insetInlineEnd: '0.35rem', top: '50%', transform: 'translateY(-50%)',
+                  border: 'none', background: 'transparent', cursor: 'pointer', padding: '0.4rem',
+                  color: 'var(--text-secondary)', display: 'inline-flex',
                 }}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}

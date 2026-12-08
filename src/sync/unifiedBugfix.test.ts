@@ -87,15 +87,20 @@ describe('Unified bugfix: single-step unlock, cost retention, URL input & keyboa
     expect(post304RefreshPos).toBeLessThan(importDbPos);
   });
 
-  it('renders server URL field cleanly in LTR flex wrapper with right padding margin', () => {
+  it('renders server URL field cleanly in LTR flex wrapper with non-shrinking checkmark sibling', () => {
     const loginSource = fs.readFileSync(path.join(ROOT_SRC, 'components/LoginScreen.tsx'), 'utf8');
     const searchCss = fs.readFileSync(path.join(ROOT_SRC, 'styles/searchUi.css'), 'utf8');
 
     expect(loginSource).toContain('className="login-icon-field" dir="ltr"');
-    expect(loginSource).toContain('className="login-field-input"');
+    expect(loginSource).toContain('className="login-field-input mono-code"');
+    expect(loginSource).toContain('className="login-field-status-ok"');
+    expect(loginSource).toContain('<CheckCircle2 size={16} />');
     expect(loginSource).toContain('inputMode="url"');
     expect(searchCss).toContain('.login-icon-field');
-    expect(searchCss).toContain('padding: 0.5rem 2.25rem 0.5rem 0;');
+    expect(searchCss).toContain('.login-field-status-ok');
+    expect(searchCss).toContain('padding: 0.5rem 0;');
+    expect(searchCss).toContain('width: 100%;');
+    expect(searchCss).toContain('flex-shrink: 0;');
     expect(searchCss).toContain('direction: ltr;');
   });
 
