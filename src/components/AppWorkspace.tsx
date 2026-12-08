@@ -25,8 +25,11 @@ interface AppWorkspaceProps {
   decryptedFinance: CompanionFinancePayload | null;
   hasCachedEncryptedFinance: boolean;
   jumpTvId: string | null;
+  jumpPartId: string | null;
   onClearJumpTv: () => void;
+  onClearJumpPart: () => void;
   onJumpToTv: (tvId: string) => void;
+  onJumpToPart: (productId1: string) => void;
   onCopy: (text: string) => void;
   onChangeAutoSync: (enabled: boolean, intervalSec: AutoSyncIntervalSec) => void;
   onTriggerSync: () => void;
@@ -55,8 +58,11 @@ export function AppWorkspace({
   decryptedFinance,
   hasCachedEncryptedFinance,
   jumpTvId,
+  jumpPartId,
   onClearJumpTv,
+  onClearJumpPart,
   onJumpToTv,
+  onJumpToPart,
   onCopy,
   onChangeAutoSync,
   onTriggerSync,
@@ -85,6 +91,8 @@ export function AppWorkspace({
         canServerSync={canServerSync}
         syncing={syncing}
         lastSyncIso={lastSyncIso}
+        initialPartId={jumpPartId}
+        onClearInitialPart={onClearJumpPart}
         onTriggerSync={onTriggerSync}
         onCopy={onCopy}
         onJumpToTv={onJumpToTv}
@@ -99,19 +107,14 @@ export function AppWorkspace({
       <TvsPanelsView
         db={db}
         dbRevision={dbRevision}
-        canViewCost={canViewCost}
-        userRole={session.role}
-        serverUrl={serverUrl}
-        authToken={session.token}
-        decryptedPartCosts={decryptedPartCosts}
         canServerSync={canServerSync}
         syncing={syncing}
         onTriggerSync={onTriggerSync}
         initialTvId={jumpTvId}
         onClearInitialTv={onClearJumpTv}
         onCopy={onCopy}
+        onJumpToPart={onJumpToPart}
         onSelectDbFile={onSelectDbFile}
-        onStockAdjusted={onStockAdjusted}
       />
     );
   }

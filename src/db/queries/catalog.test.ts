@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { SqlJsStatic } from 'sql.js';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { doPanelCodesMatch, normalizePanelCode } from '../panelMatcher';
 import {
   getSearchableTotals,
   shouldShowCatalogResults,
@@ -10,8 +13,8 @@ import {
   normalizeSqliteWalHeader,
   validateAndOpenWithSqlJs,
 } from '../sqliteEngine';
+import { formatPartCostDisplay } from '../../features/inventory/PartMetricsCard';
 import { compareSortIdNatural, getInventoryStatusCounts, getPartDetail, getStockStatus, searchParts } from './inventory';
-import { searchUnifiedCompatibility } from './compatSearch';
 import { createMockSchema, loadTestSqlJs, seedMockData } from './mockDb';
 import { getInventoryPartTypes, getMasterPrefixes } from './settings';
 import {
@@ -208,24 +211,47 @@ describe('SQLite catalog, TVs, and panels queries', () => {
       out: 0,
     });
 
-    // Unified Compatibility Search by Panel, TV model, and T-CON
-    db.run(`UPDATE TvModels SET TCon = 'TCON-6870C' WHERE TvId = 'SAE-001'`);
-    expect(searchUnifiedCompatibility(db, '')).toEqual({ tvs: [], panels: [], parts: [] });
+    // Normalized Panel-to-TV matching (primary/secondary codes, brackets, parentheses, whitespace)
+    expect(normalizePanelCode('  CY-GK043HGEV1H (Samsung)  ')).toBe('cy-gk043hgev1h');
+    expect(doPanelCodesMatch('LC430DUE(FJ)(A1)', 'LC430DUE', null)).toBe(true);
+    expect(doPanelCodesMatch('V400HJ6-PE1 [Rev.C1]', 'OTHER-1', 'V400HJ6-PE1 / ALT-2')).toBe(true);
 
-    const byPanel = searchUnifiedCompatibility(db, 'CY-GK043HGEV1H');
-    expect(byPanel.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
-    expect(byPanel.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
-    expect(byPanel.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
+    db.run(`
+      INSERT INTO TvModels VALUES
+        ('LE-010', 'LG', 'LED', '43LK5700', '43"', NULL, NULL, '01', 'LC430DUE(FJ)(A1) [LG]', NULL, NULL, NULL),
+        ('LE-011', 'SAMSUNG', 'LED', '43NU7100', '43"', NULL, NULL, 'FA01', 'CY-GK043-ALT (Rev 2)', NULL, NULL, NULL);
+      INSERT INTO PanelInfos VALUES
+        ('LC430DUE', 'LG', '43"', NULL, NULL, '1920x1080', NULL, NULL, NULL, NULL, NULL);
+    `);
 
-    const byTv = searchUnifiedCompatibility(db, 'UA43KU7000');
-    expect(byTv.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
-    expect(byTv.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
-    expect(byTv.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
+    const lgPanDetail = getPanelDetail(db, 'LC430DUE');
+    expect(lgPanDetail?.matchingTvs.map((t) => t.tvId)).toEqual(['LE-010']);
 
-    const byTcon = searchUnifiedCompatibility(db, 'TCON-6870C');
-    expect(byTcon.tvs.map((tv) => tv.tvId)).toEqual(['SAE-001']);
-    expect(byTcon.panels.map((p) => p.panelId1)).toEqual(['CY-GK043HGEV1H']);
-    expect(byTcon.parts.map((part) => part.productId1)).toEqual(['BN41-02528A']);
+    const samPanDetail = getPanelDetail(db, 'CY-GK043HGEV1H');
+    expect(samPanDetail?.matchingTvs.map((t) => t.tvId)).toEqual(['LE-011', 'SAE-001']);
+
+    const lgTvDetail = getTvDetail(db, 'LE-010');
+    expect(lgTvDetail?.matchedPanels.map((p) => p.panelId1)).toEqual(['LC430DUE']);
+
+    // Cost display & privacy formatting
+    expect(formatPartCostDisplay(0)).toBe('—');
+    expect(formatPartCostDisplay(null)).toBe('—');
+    expect(formatPartCostDisplay(undefined)).toBe('—');
+    expect(formatPartCostDisplay(-5)).toBe('—');
+    expect(formatPartCostDisplay(18.5)).toBe('$18.50');
+
+    // Enforce 2-tab TVs header and zero unit cost leak inside TV linked parts list
+    const tvsHeaderSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/tvs/TvsSearchHeader.tsx'),
+      'utf8',
+    );
+    const tvDetailSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/features/tvs/TvDetailContent.tsx'),
+      'utf8',
+    );
+    expect(tvsHeaderSrc).toContain("(['models', 'panels'] as const)");
+    expect(tvsHeaderSrc).not.toContain("'compat'");
+    expect(tvDetailSrc).not.toContain('costLabel');
 
     db.close();
   });

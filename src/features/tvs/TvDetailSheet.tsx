@@ -5,8 +5,6 @@ interface TvDetailSheetProps {
   db: Database;
   dbRevision: number;
   tvId: string | null;
-  canViewCost: boolean;
-  decryptedPartCosts: Record<string, number> | null;
   onClose: () => void;
   onCopy: (text: string) => void;
   onSelectPart: (productId1: string) => void;
@@ -17,8 +15,6 @@ export function TvDetailSheet({
   db,
   dbRevision,
   tvId,
-  canViewCost,
-  decryptedPartCosts,
   onClose,
   onCopy,
   onSelectPart,
@@ -34,8 +30,6 @@ export function TvDetailSheet({
           db={db}
           dbRevision={dbRevision}
           tvId={tvId}
-          canViewCost={canViewCost}
-          decryptedPartCosts={decryptedPartCosts}
           showCloseButton
           onClose={onClose}
           onCopy={onCopy}

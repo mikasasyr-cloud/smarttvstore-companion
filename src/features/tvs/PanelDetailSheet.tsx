@@ -2,6 +2,7 @@ import type { Database } from 'sql.js';
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Ltr } from '../../components/Ltr';
+import { isBlankOrPlaceholder } from '../../db/decimal';
 import { getPanelDetail } from '../../db/queries/tvs';
 import { useI18n } from '../../i18n';
 
@@ -91,14 +92,21 @@ export function PanelDetailSheet({
                     onClick={() => onSelectTv(tv.tvId)}
                   >
                     <div className="compact-row-main">
-                      {title ? (
-                        <strong><Ltr>{title}</Ltr></strong>
-                      ) : (
-                        <span className="badge badge-warning">
-                          <AlertTriangle size={13} />
-                          <span>{t.unnamedTvBadge}</span>
-                        </span>
-                      )}
+                      <div className="compact-row-line1">
+                        {title ? (
+                          <strong><Ltr>{title}</Ltr></strong>
+                        ) : (
+                          <span className="badge badge-warning">
+                            <AlertTriangle size={13} />
+                            <span>{t.unnamedTvBadge}</span>
+                          </span>
+                        )}
+                        {!isBlankOrPlaceholder(tv.versionNo) && (
+                          <span className="version-chip mono-code">
+                            <Ltr>{tv.versionNo!.trim()}</Ltr>
+                          </span>
+                        )}
+                      </div>
                       <div className="compact-row-line2 mono-code">
                         <Ltr>{[tv.tvId, tv.size].filter(Boolean).join(' · ') || tv.tvId}</Ltr>
                       </div>

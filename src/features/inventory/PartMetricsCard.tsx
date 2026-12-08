@@ -1,4 +1,5 @@
-import { MapPin } from 'lucide-react';
+import { Eye, EyeOff, MapPin } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Ltr } from '../../components/Ltr';
 import { formatMoney } from '../../db/decimal';
 import { getStockStatus } from '../../db/queries/inventory';
@@ -6,10 +7,17 @@ import type { ProductModel } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { formatUnitLabel } from '../../i18n/labels';
 
+export function formatPartCostDisplay(cost: number | null | undefined): string {
+  if (cost === null || cost === undefined || !Number.isFinite(cost) || cost <= 0) {
+    return '—';
+  }
+  return `$${formatMoney(cost)}`;
+}
+
 interface PartMetricsCardProps {
   part: ProductModel;
   canViewCost: boolean;
-  resolvedCost: number;
+  resolvedCost: number | null | undefined;
 }
 
 export function PartMetricsCard({
@@ -18,6 +26,12 @@ export function PartMetricsCard({
   resolvedCost,
 }: PartMetricsCardProps) {
   const { t, lang } = useI18n();
+  const [costRevealed, setCostRevealed] = useState(false);
+
+  useEffect(() => {
+    setCostRevealed(false);
+  }, [part.productId1]);
+
   const status = getStockStatus(part.quantity);
   const statusLabel =
     status === 'in_stock'
@@ -31,6 +45,7 @@ export function PartMetricsCard({
     status === 'in_stock' ? 'dot-in-stock' : status === 'low' ? 'dot-low' : 'dot-out';
   const unitText = formatUnitLabel(part.unit, lang);
   const loc = part.location?.trim();
+  const formattedCost = formatPartCostDisplay(resolvedCost);
 
   return (
     <div className="stack-md">
@@ -73,9 +88,19 @@ export function PartMetricsCard({
 
           {canViewCost && (
             <div className="metric-cell metric-cell-cost">
-              <span className="stat-tile-label">{t.costLabel}</span>
+              <div className="cost-header-row">
+                <span className="stat-tile-label">{t.costLabel}</span>
+                <button
+                  type="button"
+                  className="cost-eye-btn"
+                  aria-label={costRevealed ? t.hideCostLabel : t.showCostLabel}
+                  onClick={() => setCostRevealed((v) => !v)}
+                >
+                  {costRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
               <span className="stat-tile-value" style={{ color: 'var(--danger-text)' }}>
-                <Ltr>${formatMoney(resolvedCost)}</Ltr>
+                {costRevealed ? <Ltr>{formattedCost}</Ltr> : '••••'}
               </span>
             </div>
           )}

@@ -2,15 +2,11 @@ import type { Database } from 'sql.js';
 import { useEffect, useMemo, useState } from 'react';
 import { PullToRefreshBar } from '../../components/PullToRefreshBar';
 import { SearchFirstEmptyState } from '../../components/SearchFirstEmptyState';
-import { searchUnifiedCompatibility } from '../../db/queries/compatSearch';
 import { searchPanelInfos, searchTvModels } from '../../db/queries/tvs';
 import { buildCatalogSearchIndex } from '../../db/searchIndex';
 import { getSearchableTotals, shouldShowCatalogResults } from '../../db/searchPolicy';
-import type { UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { useIsWideLayout } from '../../utils/mediaQuery';
-import { PartDetailSheet } from '../inventory/PartDetailSheet';
-import { CompatibilitySearchSubView } from './CompatibilitySearchSubView';
 import { PanelDetailSheet } from './PanelDetailSheet';
 import { PanelListSubView } from './PanelListSubView';
 import { TvDetailContent } from './TvDetailContent';
@@ -23,37 +19,27 @@ const PAGE_SIZE = 50;
 interface TvsPanelsViewProps {
   db: Database;
   dbRevision: number;
-  canViewCost: boolean;
-  userRole: UserRoleKind;
-  serverUrl: string;
-  authToken?: string;
-  decryptedPartCosts: Record<string, number> | null;
   canServerSync: boolean;
   syncing: boolean;
   onTriggerSync: () => void;
   initialTvId: string | null;
   onClearInitialTv: () => void;
   onCopy: (text: string) => void;
+  onJumpToPart: (productId1: string) => void;
   onSelectDbFile: (file: File) => void;
-  onStockAdjusted: (partId: string, newQuantity: number) => Promise<void>;
 }
 
 export function TvsPanelsView({
   db,
   dbRevision,
-  canViewCost,
-  userRole,
-  serverUrl,
-  authToken,
-  decryptedPartCosts,
   canServerSync,
   syncing,
   onTriggerSync,
   initialTvId,
   onClearInitialTv,
   onCopy,
+  onJumpToPart,
   onSelectDbFile,
-  onStockAdjusted,
 }: TvsPanelsViewProps) {
   const { t } = useI18n();
   const isWide = useIsWideLayout();
@@ -66,7 +52,6 @@ export function TvsPanelsView({
 
   const [selectedTvId, setSelectedTvId] = useState<string | null>(initialTvId);
   const [selectedPanelId, setSelectedPanelId] = useState<string | null>(null);
-  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialTvId) {
@@ -91,10 +76,7 @@ export function TvsPanelsView({
 
   const totals = useMemo(() => getSearchableTotals(db), [db, dbRevision]);
   const catalogIndex = useMemo(() => buildCatalogSearchIndex(db), [db, dbRevision]);
-  const showResults =
-    subTab === 'compat'
-      ? debouncedSearch.trim().length > 0
-      : shouldShowCatalogResults(debouncedSearch, showAllOverride);
+  const showResults = shouldShowCatalogResults(debouncedSearch, showAllOverride);
 
   const tvResults = useMemo(
     () =>
@@ -112,27 +94,8 @@ export function TvsPanelsView({
     [db, catalogIndex, subTab, showResults, debouncedSearch, limit],
   );
 
-  const compatResults = useMemo(
-    () =>
-      subTab === 'compat' && showResults
-        ? searchUnifiedCompatibility(db, debouncedSearch, catalogIndex)
-        : { tvs: [], panels: [], parts: [] },
-    [db, catalogIndex, subTab, showResults, debouncedSearch],
-  );
-
-  const activeCount =
-    subTab === 'models'
-      ? tvResults.totalCount
-      : subTab === 'panels'
-        ? panelResults.totalCount
-        : compatResults.tvs.length + compatResults.panels.length + compatResults.parts.length;
-
-  const availableCount =
-    subTab === 'panels'
-      ? totals.panelsTotal
-      : subTab === 'compat'
-        ? totals.tvsTotal + totals.panelsTotal
-        : totals.tvsTotal;
+  const activeCount = subTab === 'models' ? tvResults.totalCount : panelResults.totalCount;
+  const availableCount = subTab === 'panels' ? totals.panelsTotal : totals.tvsTotal;
 
   const headerControls = (
     <TvsSearchHeader
@@ -166,25 +129,7 @@ export function TvsPanelsView({
       onSelectDbFile={onSelectDbFile}
     >
       <div className="stack-md">
-        {subTab === 'compat' ? (
-          <div className="stack-md">
-            {headerControls}
-            {!showResults ? (
-              <SearchFirstEmptyState
-                prompt={t.searchFirstCompatPrompt}
-                availableCount={availableCount}
-                unitLabel={t.unitTvLabel}
-              />
-            ) : (
-              <CompatibilitySearchSubView
-                results={compatResults}
-                onSelectTv={(tvId) => setSelectedTvId(tvId)}
-                onSelectPanel={(panId) => setSelectedPanelId(panId)}
-                onSelectPart={(pid) => setSelectedPartId(pid)}
-              />
-            )}
-          </div>
-        ) : subTab === 'models' ? (
+        {subTab === 'models' ? (
           <div className="split-layout">
             <div className="stack-md">
               {headerControls}
@@ -212,11 +157,9 @@ export function TvsPanelsView({
                   db={db}
                   dbRevision={dbRevision}
                   tvId={selectedTvId}
-                  canViewCost={canViewCost}
-                  decryptedPartCosts={decryptedPartCosts}
                   showCloseButton={false}
                   onCopy={onCopy}
-                  onSelectPart={(pid) => setSelectedPartId(pid)}
+                  onSelectPart={(pid) => onJumpToPart(pid)}
                   onSelectPanel={(panId) => setSelectedPanelId(panId)}
                 />
               </div>
@@ -244,18 +187,16 @@ export function TvsPanelsView({
         )}
       </div>
 
-      {(!isWide || subTab === 'compat') && (
+      {!isWide && (
         <TvDetailSheet
           db={db}
           dbRevision={dbRevision}
           tvId={selectedTvId}
-          canViewCost={canViewCost}
-          decryptedPartCosts={decryptedPartCosts}
           onClose={() => setSelectedTvId(null)}
           onCopy={onCopy}
           onSelectPart={(pid) => {
             setSelectedTvId(null);
-            setSelectedPartId(pid);
+            onJumpToPart(pid);
           }}
           onSelectPanel={(panId) => {
             setSelectedTvId(null);
@@ -271,26 +212,9 @@ export function TvsPanelsView({
         onCopy={onCopy}
         onSelectTv={(tvId) => {
           setSelectedPanelId(null);
+          setSubTab('models');
           setSelectedTvId(tvId);
         }}
-      />
-
-      <PartDetailSheet
-        db={db}
-        dbRevision={dbRevision}
-        productId1={selectedPartId}
-        canViewCost={canViewCost}
-        userRole={userRole}
-        serverUrl={serverUrl}
-        authToken={authToken}
-        decryptedPartCosts={decryptedPartCosts}
-        onClose={() => setSelectedPartId(null)}
-        onCopy={onCopy}
-        onSelectTv={(tvId) => {
-          setSelectedPartId(null);
-          setSelectedTvId(tvId);
-        }}
-        onStockAdjusted={onStockAdjusted}
       />
     </PullToRefreshBar>
   );

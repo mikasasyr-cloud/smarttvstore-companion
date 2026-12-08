@@ -19,8 +19,6 @@ interface TvDetailContentProps {
   db: Database;
   dbRevision: number;
   tvId: string | null;
-  canViewCost: boolean;
-  decryptedPartCosts: Record<string, number> | null;
   showCloseButton: boolean;
   onClose?: () => void;
   onCopy: (text: string) => void;
@@ -32,8 +30,6 @@ export function TvDetailContent({
   db,
   dbRevision,
   tvId,
-  canViewCost,
-  decryptedPartCosts,
   showCloseButton,
   onClose,
   onCopy,
@@ -154,7 +150,6 @@ export function TvDetailContent({
               const st = getStockStatus(part.quantity);
               const qtyClass =
                 st === 'in_stock' ? 'qty-in-stock' : st === 'low' ? 'qty-low' : 'qty-out';
-              const resolvedCost = decryptedPartCosts?.[part.productId1] ?? part.cost;
               return (
                 <button
                   key={part.productId1}
@@ -179,21 +174,14 @@ export function TvDetailContent({
                       <Ltr>{part.sortId?.trim() || '—'}</Ltr> · {t.locationLabel}{' '}
                       <Ltr>{part.location?.trim() || '—'}</Ltr>
                     </div>
-                    {(part.price > 0 || (canViewCost && resolvedCost > 0)) && (
+                    {part.price > 0 && (
                       <div
                         className="row-wrap"
                         style={{ gap: '0.6rem', fontSize: '0.78rem', marginTop: '0.15rem' }}
                       >
-                        {part.price > 0 && (
-                          <span style={{ whiteSpace: 'nowrap', color: 'var(--accent)', fontWeight: 700 }}>
-                            {t.priceLabel}: <Ltr>${formatMoney(part.price)}</Ltr>
-                          </span>
-                        )}
-                        {canViewCost && resolvedCost > 0 && (
-                          <span style={{ whiteSpace: 'nowrap', color: 'var(--danger-text)', fontWeight: 700 }}>
-                            {t.costLabel}: <Ltr>${formatMoney(resolvedCost)}</Ltr>
-                          </span>
-                        )}
+                        <span style={{ whiteSpace: 'nowrap', color: 'var(--accent)', fontWeight: 700 }}>
+                          {t.priceLabel}: <Ltr>${formatMoney(part.price)}</Ltr>
+                        </span>
                       </div>
                     )}
                   </div>

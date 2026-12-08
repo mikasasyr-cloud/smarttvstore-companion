@@ -88,3 +88,28 @@
   color: var(--accent);
   font-weight: 700;
 }
+
+.cost-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.cost-eye-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--danger-border);
+  border-radius: 999px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cost-eye-btn:hover {
+  background: #fee2e2;
+}

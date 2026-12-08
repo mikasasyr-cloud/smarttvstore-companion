@@ -37,6 +37,8 @@ interface InventoryViewProps {
   canServerSync: boolean;
   syncing: boolean;
   lastSyncIso: string;
+  initialPartId: string | null;
+  onClearInitialPart: () => void;
   onTriggerSync: () => void;
   onCopy: (text: string) => void;
   onJumpToTv: (tvId: string) => void;
@@ -55,6 +57,8 @@ export function InventoryView({
   canServerSync,
   syncing,
   lastSyncIso,
+  initialPartId,
+  onClearInitialPart,
   onTriggerSync,
   onCopy,
   onJumpToTv,
@@ -72,7 +76,14 @@ export function InventoryView({
   const [showAllOverride, setShowAllOverride] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
+  const [selectedPartId, setSelectedPartId] = useState<string | null>(initialPartId);
+
+  useEffect(() => {
+    if (initialPartId) {
+      setSelectedPartId(initialPartId);
+      onClearInitialPart();
+    }
+  }, [initialPartId, onClearInitialPart]);
 
   useEffect(() => {
     if (!searchInput.trim()) {

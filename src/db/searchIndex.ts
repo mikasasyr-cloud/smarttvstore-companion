@@ -1,4 +1,5 @@
 import type { Database } from 'sql.js';
+import { extractPanelMatchKeys } from './panelMatcher';
 import { queryAll } from './sqliteEngine';
 import type { PanelInfo, ProductModel, TvModel } from './types';
 import { mapPanelRow, mapProductRow, mapTvRow } from './queries/mappers';
@@ -116,14 +117,13 @@ export function buildCatalogSearchIndex(db: Database): CatalogSearchIndex {
     }
   }
 
-  const panelLookupByCode = new Map<string, PanelInfo[]>();
+  const panelLookupByCode = new Map<string, Map<string, PanelInfo>>();
   for (const pan of rawPanels) {
-    for (const code of [pan.panelId1, pan.panelId2]) {
-      const norm = code?.trim().toLowerCase();
-      if (norm) {
-        const list = panelLookupByCode.get(norm) ?? [];
-        list.push(pan);
-        panelLookupByCode.set(norm, list);
+    for (const rawCode of [pan.panelId1, pan.panelId2]) {
+      for (const norm of extractPanelMatchKeys(rawCode)) {
+        const bucket = panelLookupByCode.get(norm) ?? new Map<string, PanelInfo>();
+        bucket.set(pan.panelId1, pan);
+        panelLookupByCode.set(norm, bucket);
       }
     }
   }
@@ -192,19 +192,21 @@ export function buildCatalogSearchIndex(db: Database): CatalogSearchIndex {
     tvById.set(tv.tvId, entry);
   }
 
-  const panelToTvs = new Map<string, TvModel[]>();
+  const panelToTvs = new Map<string, Map<string, TvModel>>();
   for (const tv of rawTvs) {
-    const panCode = tv.panel?.trim().toLowerCase();
-    if (!panCode) continue;
-    for (const pan of panelLookupByCode.get(panCode) ?? []) {
-      const list = panelToTvs.get(pan.panelId1) ?? [];
-      list.push(tv);
-      panelToTvs.set(pan.panelId1, list);
+    for (const panCode of extractPanelMatchKeys(tv.panel)) {
+      const matchedMap = panelLookupByCode.get(panCode);
+      if (!matchedMap) continue;
+      for (const pan of matchedMap.values()) {
+        const tvMap = panelToTvs.get(pan.panelId1) ?? new Map<string, TvModel>();
+        tvMap.set(tv.tvId, tv);
+        panelToTvs.set(pan.panelId1, tvMap);
+      }
     }
   }
 
   const panels: IndexedPanelEntry[] = rawPanels.map((pan) => {
-    const matchedTvs = panelToTvs.get(pan.panelId1) ?? [];
+    const matchedTvs = Array.from(panelToTvs.get(pan.panelId1)?.values() ?? []);
     const fields: (string | number | null | undefined)[] = [
       pan.panelId1,
       pan.panelId2,

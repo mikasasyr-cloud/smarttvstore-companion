@@ -1,5 +1,6 @@
 import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder } from '../decimal';
+import { doPanelCodesMatch } from '../panelMatcher';
 import {
   buildCatalogSearchIndex,
   matchesAllTokens,
@@ -49,16 +50,13 @@ export function getTvDetail(db: Database, tvId: string): TvDetail | null {
 
   let matchedPanels: PanelInfo[] = [];
   if (!isBlankOrPlaceholder(tv.panel)) {
-    const code = tv.panel!.trim().toLowerCase();
     const panelRows = queryAll<Record<string, unknown>>(
       db,
-      `SELECT *
-       FROM PanelInfos
-       WHERE LOWER(TRIM(PanelId1)) = ?
-          OR LOWER(TRIM(COALESCE(PanelId2, ''))) = ?`,
-      [code, code],
+      `SELECT * FROM PanelInfos ORDER BY PanelId1 ASC`,
     );
-    matchedPanels = panelRows.map(mapPanelRow);
+    matchedPanels = panelRows
+      .map(mapPanelRow)
+      .filter((pan) => doPanelCodesMatch(tv.panel, pan.panelId1, pan.panelId2));
   }
 
   return { tv, linkedParts, matchedPanels };
@@ -92,15 +90,14 @@ export function getPanelDetail(db: Database, panelId1: string): PanelDetail | nu
   const panel = mapPanelRow(row);
   const tvRows = queryAll<Record<string, unknown>>(
     db,
-    `SELECT t.*
-     FROM TvModels t
-     JOIN PanelInfos pan
-       ON LOWER(TRIM(t.Panel)) IN (LOWER(TRIM(pan.PanelId1)), LOWER(TRIM(COALESCE(pan.PanelId2, ''))))
-     WHERE pan.PanelId1 = ?
-       AND TRIM(COALESCE(t.Panel, '')) <> ''
-     ORDER BY COALESCE(t.TvBrand, '') ASC, COALESCE(t.TvModelName, t.Model, t.TvId) ASC`,
-    [panelId1],
+    `SELECT *
+     FROM TvModels
+     WHERE TRIM(COALESCE(Panel, '')) <> ''
+     ORDER BY COALESCE(TvBrand, '') ASC, COALESCE(TvModelName, Model, TvId) ASC`,
   );
+  const matchingTvs = tvRows
+    .map(mapTvRow)
+    .filter((tv) => doPanelCodesMatch(tv.panel, panel.panelId1, panel.panelId2));
 
-  return { panel, matchingTvs: tvRows.map(mapTvRow) };
+  return { panel, matchingTvs };
 }

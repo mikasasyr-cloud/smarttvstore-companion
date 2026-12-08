@@ -1,5 +1,6 @@
 import type { Database } from 'sql.js';
 import { isBlankOrPlaceholder } from '../decimal';
+import { doPanelCodesMatch } from '../panelMatcher';
 import {
   buildCatalogSearchIndex,
   matchesAllTokens,
@@ -198,29 +199,20 @@ export function getPartDetail(db: Database, productId1: string): PartDetail | nu
     orderDate: String(r.OrderDate ?? ''),
   }));
 
-  const panelCodes = new Set<string>();
-  if (!isBlankOrPlaceholder(part.productId1)) {
-    panelCodes.add(part.productId1.trim().toLowerCase());
-  }
+  const candidatePanels: (string | null | undefined)[] = [];
+  if (!isBlankOrPlaceholder(part.productId1)) candidatePanels.push(part.productId1);
   for (const tv of linkedTvs) {
-    if (!isBlankOrPlaceholder(tv.panel)) {
-      panelCodes.add(tv.panel!.trim().toLowerCase());
-    }
+    if (!isBlankOrPlaceholder(tv.panel)) candidatePanels.push(tv.panel);
   }
 
   let matchedPanels: PanelInfo[] = [];
-  if (panelCodes.size > 0) {
-    const codes = Array.from(panelCodes);
-    const placeholders = codes.map(() => '?').join(', ');
-    const panelRows = queryAll<Record<string, unknown>>(
-      db,
-      `SELECT DISTINCT pan.*
-       FROM PanelInfos pan
-       WHERE LOWER(TRIM(pan.PanelId1)) IN (${placeholders})
-          OR LOWER(TRIM(COALESCE(pan.PanelId2, ''))) IN (${placeholders})`,
-      [...codes, ...codes],
-    );
-    matchedPanels = panelRows.map(mapPanelRow);
+  if (candidatePanels.length > 0) {
+    const panelRows = queryAll<Record<string, unknown>>(db, `SELECT * FROM PanelInfos`);
+    matchedPanels = panelRows
+      .map(mapPanelRow)
+      .filter((pan) =>
+        candidatePanels.some((code) => doPanelCodesMatch(code, pan.panelId1, pan.panelId2)),
+      );
   }
 
   return { part, linkedTvs, reservations, matchedPanels };

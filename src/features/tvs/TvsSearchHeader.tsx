@@ -2,7 +2,7 @@ import { Ltr } from '../../components/Ltr';
 import { SearchBarInput } from '../../components/SearchBarInput';
 import { useI18n } from '../../i18n';
 
-export type TvSubTab = 'models' | 'compat' | 'panels';
+export type TvSubTab = 'models' | 'panels';
 
 interface TvsSearchHeaderProps {
   subTab: TvSubTab;
@@ -26,27 +26,19 @@ export function TvsSearchHeader({
   const { t } = useI18n();
 
   const placeholderText =
-    subTab === 'models'
-      ? t.searchTvPlaceholder
-      : subTab === 'compat'
-        ? t.searchCompatPlaceholder
-        : t.searchPanelPlaceholder;
+    subTab === 'models' ? t.searchTvPlaceholder : t.searchPanelPlaceholder;
 
   return (
     <div className="sticky-search-card stack-sm">
       <div className="segmented">
-        {(['models', 'compat', 'panels'] as const).map((tabId) => (
+        {(['models', 'panels'] as const).map((tabId) => (
           <button
             key={tabId}
             type="button"
             className={`segmented-btn ${subTab === tabId ? 'active' : ''}`}
             onClick={() => onSelectTab(tabId)}
           >
-            {tabId === 'models'
-              ? t.tabTvModels
-              : tabId === 'compat'
-                ? t.tabCompatSearch
-                : t.tabPanelInfo}
+            {tabId === 'models' ? t.tabTvModels : t.tabPanelInfo}
           </button>
         ))}
       </div>

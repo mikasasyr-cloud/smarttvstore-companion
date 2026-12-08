@@ -27,6 +27,7 @@ export function App() {
   const [financeModalMode, setFinanceModalMode] = useState<'sync' | 'decrypt' | null>(null);
   const [financeModalErr, setFinanceModalErr] = useState<string | null>(null);
   const [jumpTvId, setJumpTvId] = useState<string | null>(null);
+  const [jumpPartId, setJumpPartId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [autoSyncEnabled, setAutoSyncEnabledState] = useState(getAutoSyncEnabled);
   const [autoSyncIntervalSec, setAutoSyncIntervalSecState] = useState<AutoSyncIntervalSec>(
@@ -205,10 +206,16 @@ export function App() {
             decryptedFinance={decryptedFinance}
             hasCachedEncryptedFinance={hasCachedEncryptedFinance}
             jumpTvId={jumpTvId}
+            jumpPartId={jumpPartId}
             onClearJumpTv={() => setJumpTvId(null)}
+            onClearJumpPart={() => setJumpPartId(null)}
             onJumpToTv={(tvId) => {
               setJumpTvId(tvId);
               setActiveTab('tvs');
+            }}
+            onJumpToPart={(productId1) => {
+              setJumpPartId(productId1);
+              setActiveTab('inventory');
             }}
             onCopy={handleCopy}
             onChangeAutoSync={(enabled, sec) => {

@@ -101,15 +101,9 @@ export interface Translations {
   openDrivePhoto: string;
   closeLabel: string;
   tabTvModels: string;
-  tabCompatSearch: string;
   tabPanelInfo: string;
   searchTvPlaceholder: string;
   searchPanelPlaceholder: string;
-  searchCompatPlaceholder: string;
-  searchFirstCompatPrompt: string;
-  compatBadgeTv: string;
-  compatBadgePanel: string;
-  compatBadgePart: string;
   unnamedTvBadge: string;
   brandLabel: string;
   sizeLabel: string;
@@ -271,4 +265,6 @@ export interface Translations {
   pageHeaderGuide: string;
   modelLabel: string;
   partNumberLabel: string;
+  showCostLabel: string;
+  hideCostLabel: string;
 }
