@@ -267,4 +267,7 @@ export const ar: Translations = {
   partNumberLabel: 'رقم القطعة',
   showCostLabel: 'إظهار التكلفة',
   hideCostLabel: 'إخفاء التكلفة',
+  costNotSyncedHint: 'بيانات التكلفة غير متزامنة بعد — قم بالمزامنة الآن',
+  unlockAndDecryptTitle: 'فتح وضع المدير والمالية',
+  unlockAndDecryptDesc: 'أدخل كلمة مرور المدير مرة واحدة لفتح وضع المدير وفك تشفير بيانات التكلفة والحسابات.',
 };

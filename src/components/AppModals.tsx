@@ -4,13 +4,15 @@ import type { NavTab } from './NavShell';
 import type { AuthSession } from '../db/types';
 import { useI18n } from '../i18n';
 
+export type FinanceModalMode = 'sync' | 'decrypt' | 'unlockAndDecrypt' | null;
+
 interface AppModalsProps {
   session: AuthSession;
   pinModalOpen: boolean;
   pendingTabAfterUnlock: NavTab | null;
-  financeModalMode: 'sync' | 'decrypt' | null;
+  financeModalMode: FinanceModalMode;
   financeModalErr: string | null;
-  syncing: boolean;
+  submittingFinance: boolean;
   onClosePin: () => void;
   onUnlockedPin: (tab: NavTab | null) => void;
   onSwitchToPasswordLogin: () => void;
@@ -24,7 +26,7 @@ export function AppModals({
   pendingTabAfterUnlock,
   financeModalMode,
   financeModalErr,
-  syncing,
+  submittingFinance,
   onClosePin,
   onUnlockedPin,
   onSwitchToPasswordLogin,
@@ -32,6 +34,18 @@ export function AppModals({
   onSubmitFinancePassword,
 }: AppModalsProps) {
   const { t } = useI18n();
+  const financeTitle =
+    financeModalMode === 'sync'
+      ? t.syncNowBtn
+      : financeModalMode === 'unlockAndDecrypt'
+        ? t.unlockAndDecryptTitle
+        : t.decryptFinanceTitle;
+  const financeDesc =
+    financeModalMode === 'sync'
+      ? t.adminSyncPasswordDesc
+      : financeModalMode === 'unlockAndDecrypt'
+        ? t.unlockAndDecryptDesc
+        : t.decryptFinanceDesc;
 
   return (
     <>
@@ -47,11 +61,9 @@ export function AppModals({
 
       <AdminFinanceUnlockModal
         open={financeModalMode !== null}
-        title={financeModalMode === 'sync' ? t.syncNowBtn : t.decryptFinanceTitle}
-        description={
-          financeModalMode === 'sync' ? t.adminSyncPasswordDesc : t.decryptFinanceDesc
-        }
-        submitting={syncing}
+        title={financeTitle}
+        description={financeDesc}
+        submitting={submittingFinance}
         errorMessage={financeModalErr}
         onClose={onCloseFinanceModal}
         onSubmitPassword={onSubmitFinancePassword}

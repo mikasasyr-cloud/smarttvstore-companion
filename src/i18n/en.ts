@@ -267,4 +267,7 @@ export const en: Translations = {
   partNumberLabel: 'Part Number',
   showCostLabel: 'Show cost',
   hideCostLabel: 'Hide cost',
+  costNotSyncedHint: 'Cost bundle not synced yet — run Sync Now',
+  unlockAndDecryptTitle: 'Unlock Admin & Finance Mode',
+  unlockAndDecryptDesc: 'Enter your Admin password once to unlock Admin mode and decrypt cost & financial data.',
 };

@@ -15,6 +15,7 @@ import { matchesAllTokens, normalizeAndTokenize, normalizeSearchText } from '../
 import type { TvModel, UserRoleKind } from '../../db/types';
 import { useI18n } from '../../i18n';
 import { formatDocStatus, formatUnitLabel, getPartTypeColor } from '../../i18n/labels';
+import { resolveEffectivePartCost } from '../../sync/unlockPolicy';
 import { PartMetricsCard } from './PartMetricsCard';
 import { StockAdjustBar } from './StockAdjustBar';
 
@@ -85,7 +86,12 @@ export function PartDetailContent({
   }
 
   const { part, linkedTvs, reservations, matchedPanels } = detail;
-  const resolvedCost = decryptedPartCosts?.[part.productId1] ?? part.cost;
+  const resolvedCost = resolveEffectivePartCost(
+    canViewCost,
+    decryptedPartCosts,
+    part.productId1,
+    part.cost,
+  );
   const hasDriveUrl = Boolean(part.picture && /^https?:\/\//i.test(part.picture.trim()));
   const unitText = formatUnitLabel(part.unit, lang);
   const ChevronIcon = dir === 'rtl' ? ChevronLeft : ChevronRight;
@@ -132,7 +138,12 @@ export function PartDetailContent({
         </div>
       </div>
 
-      <PartMetricsCard part={part} canViewCost={canViewCost} resolvedCost={resolvedCost} />
+      <PartMetricsCard
+        part={part}
+        canViewCost={canViewCost}
+        resolvedCost={resolvedCost}
+        hasSyncedCostBundle={Boolean(decryptedPartCosts)}
+      />
 
       <StockAdjustBar
         partId={part.productId1}

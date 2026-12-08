@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { AppEntryGate } from './components/AppEntryGate';
 import { AppModals } from './components/AppModals';
 import { AppWorkspace } from './components/AppWorkspace';
 import { NavShell, type NavTab } from './components/NavShell';
 import { TopBar } from './components/TopBar';
 import { useAppSessionState } from './components/useAppSessionEffects';
+import { useUnlockAndModals } from './components/useUnlockAndModals';
 import { getStoreSettingsProfile } from './db/queries/settings';
 import { useCompanionDb } from './db/useCompanionDb';
 import { useI18n } from './i18n';
@@ -22,10 +23,7 @@ export function App() {
   const { t, lang } = useI18n();
   const [serverConnectFlow, setServerConnectFlow] = useState(false);
   const [activeTab, setActiveTab] = useState<NavTab>('inventory');
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pendingTabAfterUnlock, setPendingTabAfterUnlock] = useState<NavTab | null>(null);
-  const [financeModalMode, setFinanceModalMode] = useState<'sync' | 'decrypt' | null>(null);
-  const [financeModalErr, setFinanceModalErr] = useState<string | null>(null);
+  const notifyManualSyncRef = useRef<() => void>(() => {});
   const [jumpTvId, setJumpTvId] = useState<string | null>(null);
   const [jumpPartId, setJumpPartId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -86,27 +84,40 @@ export function App() {
   const serverUrl = getSyncServerUrl();
   const canServerSync = Boolean(serverUrl && hasActiveServerToken(session));
 
+  const unlockModals = useUnlockAndModals({
+    db,
+    session,
+    hasDecryptedFinance: Boolean(decryptedFinance),
+    hasCachedEncryptedFinance,
+    invalidPasswordMsg: t.loginInvalidError,
+    updateSession,
+    setActiveTab,
+    decryptCachedFinance,
+    syncWithSession,
+    notifyManualSyncSuccess: () => notifyManualSyncRef.current(),
+  });
+
   const { notifyManualSyncSuccess } = useAutoSync({
     enabled: autoSyncEnabled,
     intervalSec: autoSyncIntervalSec,
     hasLocalDb: Boolean(db),
     canServerSync,
     session,
-    modalBlocked: pinModalOpen || financeModalMode !== null,
+    modalBlocked: unlockModals.pinModalOpen || unlockModals.financeModalMode !== null,
     syncWithSession,
   });
+  notifyManualSyncRef.current = notifyManualSyncSuccess;
 
   const handleTriggerSync = useCallback(() => {
     if (!session || !canServerSync) return;
     if (session.role === 'Admin') {
-      setFinanceModalErr(null);
-      setFinanceModalMode('sync');
+      unlockModals.openFinanceModal('sync');
       return;
     }
     void syncWithSession(session).then((outcome) => {
       if (outcome !== 'skipped') notifyManualSyncSuccess();
     });
-  }, [session, canServerSync, syncWithSession, notifyManualSyncSuccess]);
+  }, [session, canServerSync, unlockModals, syncWithSession, notifyManualSyncSuccess]);
 
   const displayStoreName = profile
     ? lang === 'ar'
@@ -161,8 +172,7 @@ export function App() {
     if (next === 'finance' && !isAdmin) return;
     if (next === 'finance' && session?.isPrivacyLocked) {
       setActiveTab('finance');
-      setPendingTabAfterUnlock('finance');
-      setPinModalOpen(true);
+      unlockModals.requestAdminUnlock('finance');
       return;
     }
     setActiveTab(next);
@@ -176,7 +186,7 @@ export function App() {
         session={session}
         lastSyncCheckedAt={lastSyncCheckedAt}
         hasDecryptedFinance={Boolean(decryptedFinance)}
-        onRequestUnlock={() => setPinModalOpen(true)}
+        onRequestUnlock={() => unlockModals.requestAdminUnlock()}
         onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
         onSignOut={() => updateSession(null)}
       />
@@ -228,11 +238,8 @@ export function App() {
               await applyStockQuantityUpdate(partId, newQty);
               showToast(`${t.stockAdjustedToast}: ${newQty}`);
             }}
-            onRequestUnlock={() => setPinModalOpen(true)}
-            onRequestDecryptFinance={() => {
-              setFinanceModalErr(null);
-              setFinanceModalMode('decrypt');
-            }}
+            onRequestUnlock={() => unlockModals.requestAdminUnlock()}
+            onRequestDecryptFinance={() => unlockModals.openFinanceModal('decrypt')}
             onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
             onSignOut={() => updateSession(null)}
             onClearDb={() => {
@@ -249,46 +256,16 @@ export function App() {
 
       <AppModals
         session={session}
-        pinModalOpen={pinModalOpen}
-        pendingTabAfterUnlock={pendingTabAfterUnlock}
-        financeModalMode={financeModalMode}
-        financeModalErr={financeModalErr}
-        syncing={syncing}
-        onClosePin={() => {
-          setPinModalOpen(false);
-          setPendingTabAfterUnlock(null);
-        }}
-        onUnlockedPin={(nextTab) => {
-          updateSession({ ...session, isPrivacyLocked: false });
-          setPinModalOpen(false);
-          if (nextTab) {
-            setActiveTab(nextTab);
-            setPendingTabAfterUnlock(null);
-          }
-        }}
-        onSwitchToPasswordLogin={() => {
-          setPinModalOpen(false);
-          setPendingTabAfterUnlock(null);
-          updateSession(null);
-        }}
-        onCloseFinanceModal={() => {
-          setFinanceModalMode(null);
-          setFinanceModalErr(null);
-        }}
-        onSubmitFinancePassword={async (password) => {
-          setFinanceModalErr(null);
-          try {
-            if (financeModalMode === 'sync') {
-              const outcome = await syncWithSession(session, password);
-              if (outcome !== 'skipped') notifyManualSyncSuccess();
-            } else {
-              await decryptCachedFinance(password);
-            }
-            setFinanceModalMode(null);
-          } catch (err) {
-            setFinanceModalErr(err instanceof Error ? err.message : t.loginInvalidError);
-          }
-        }}
+        pinModalOpen={unlockModals.pinModalOpen}
+        pendingTabAfterUnlock={unlockModals.pendingTabAfterUnlock}
+        financeModalMode={unlockModals.financeModalMode}
+        financeModalErr={unlockModals.financeModalErr}
+        submittingFinance={syncing || unlockModals.submittingUnlock}
+        onClosePin={unlockModals.closePin}
+        onUnlockedPin={unlockModals.unlockedPin}
+        onSwitchToPasswordLogin={unlockModals.switchToPasswordLogin}
+        onCloseFinanceModal={unlockModals.closeFinanceModal}
+        onSubmitFinancePassword={unlockModals.submitFinancePassword}
       />
 
       {toast && <div className="toast">{toast}</div>}

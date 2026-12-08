@@ -47,6 +47,7 @@ export function useServerSync({
   alreadyUpToDateMsg,
 }: UseServerSyncParams) {
   const inFlightRef = useRef(false);
+  const adminSecretRef = useRef<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [decryptedFinance, setDecryptedFinance] =
     useState<CompanionFinancePayload | null>(null);
@@ -64,6 +65,7 @@ export function useServerSync({
   }, []);
 
   const wipeFinanceFromRam = useCallback(() => {
+    adminSecretRef.current = null;
     setDecryptedFinance(null);
   }, []);
 
@@ -71,6 +73,7 @@ export function useServerSync({
     clearSyncDbEtag();
     setLastSyncCheckedAt(null);
     setLastSyncCheckedAtState('');
+    adminSecretRef.current = null;
     setDecryptedFinance(null);
     setHasCachedEncryptedFinance(false);
   }, []);
@@ -82,10 +85,32 @@ export function useServerSync({
       return false;
     }
     const payload = await decryptFinanceEnvelope(cached.financeBundle, password);
+    adminSecretRef.current = password;
     setDecryptedFinance(payload);
     setHasCachedEncryptedFinance(true);
     return true;
   }, []);
+
+  const refreshAdminFinanceInRam = useCallback(
+    async (
+      serverUrl: string,
+      token: string,
+      password: string,
+      silent: boolean,
+    ): Promise<void> => {
+      try {
+        const bundleRecord = await fetchEncryptedFinanceBundle(serverUrl, token, password);
+        await saveEncryptedFinanceBundle(bundleRecord);
+        setHasCachedEncryptedFinance(true);
+        const payload = await decryptFinanceEnvelope(bundleRecord.financeBundle, password);
+        adminSecretRef.current = password;
+        setDecryptedFinance(payload);
+      } catch (err) {
+        if (!silent) throw err;
+      }
+    },
+    [],
+  );
 
   const syncWithSession = useCallback(
     async (
@@ -98,6 +123,7 @@ export function useServerSync({
       if (inFlightRef.current) return 'skipped';
 
       const silent = Boolean(options?.silent);
+      const effectivePassword = adminPassword ?? adminSecretRef.current ?? undefined;
       inFlightRef.current = true;
       if (!silent) setSyncing(true);
 
@@ -115,31 +141,41 @@ export function useServerSync({
           setLastSyncCheckedAt(nowIso);
           setLastSyncCheckedAtState(nowIso);
 
-          if (!silent) {
-            if (targetSession.role !== 'Admin') {
-              await saveEncryptedFinanceBundle(null);
-              setDecryptedFinance(null);
-              setHasCachedEncryptedFinance(false);
-            } else if (adminPassword && !decryptedFinance) {
-              const cachedOk = await decryptCachedFinance(adminPassword).catch(() => false);
-              if (!cachedOk) {
-                const bundleRecord = await fetchEncryptedFinanceBundle(
-                  serverUrl,
-                  targetSession.token,
-                  adminPassword,
-                );
-                await saveEncryptedFinanceBundle(bundleRecord);
-                setHasCachedEncryptedFinance(true);
-                const payload = await decryptFinanceEnvelope(
-                  bundleRecord.financeBundle,
-                  adminPassword,
-                );
-                setDecryptedFinance(payload);
-              }
+          if (targetSession.role !== 'Admin') {
+            await saveEncryptedFinanceBundle(null);
+            adminSecretRef.current = null;
+            setDecryptedFinance(null);
+            setHasCachedEncryptedFinance(false);
+          } else if (effectivePassword && (!decryptedFinance || Boolean(adminPassword))) {
+            const cachedOk = !adminPassword
+              ? await decryptCachedFinance(effectivePassword).catch(() => false)
+              : false;
+            if (!cachedOk) {
+              await refreshAdminFinanceInRam(
+                serverUrl,
+                targetSession.token,
+                effectivePassword,
+                silent,
+              );
             }
-            onToast(alreadyUpToDateMsg);
           }
+
+          if (!silent) onToast(alreadyUpToDateMsg);
           return 'not_modified';
+        }
+
+        if (targetSession.role !== 'Admin') {
+          await saveEncryptedFinanceBundle(null);
+          adminSecretRef.current = null;
+          setDecryptedFinance(null);
+          setHasCachedEncryptedFinance(false);
+        } else if (effectivePassword) {
+          await refreshAdminFinanceInRam(
+            serverUrl,
+            targetSession.token,
+            effectivePassword,
+            silent,
+          );
         }
 
         const imported = await importDbBytes(
@@ -156,25 +192,6 @@ export function useServerSync({
         }
         setLastSyncCheckedAt(nowIso);
         setLastSyncCheckedAtState(nowIso);
-
-        if (targetSession.role !== 'Admin') {
-          await saveEncryptedFinanceBundle(null);
-          setDecryptedFinance(null);
-          setHasCachedEncryptedFinance(false);
-        } else if (adminPassword && !silent) {
-          const bundleRecord = await fetchEncryptedFinanceBundle(
-            serverUrl,
-            targetSession.token,
-            adminPassword,
-          );
-          await saveEncryptedFinanceBundle(bundleRecord);
-          setHasCachedEncryptedFinance(true);
-          const payload = await decryptFinanceEnvelope(
-            bundleRecord.financeBundle,
-            adminPassword,
-          );
-          setDecryptedFinance(payload);
-        }
 
         onToast(silent ? autoSyncUpdatedMsg : syncSuccessMsg);
         return 'synced';
@@ -205,6 +222,7 @@ export function useServerSync({
       importDbBytes,
       lang,
       onToast,
+      refreshAdminFinanceInRam,
       syncSuccessMsg,
     ],
   );

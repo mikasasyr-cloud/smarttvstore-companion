@@ -7,6 +7,7 @@ import {
   resetPinLockout,
   verifyOwnerPin,
 } from '../security/pinStore';
+import { useVisualViewportModal } from '../utils/visualViewport';
 
 interface PinModalProps {
   open: boolean;
@@ -26,15 +27,14 @@ export function PinModal({
   const [digits, setDigits] = useState('');
   const [error, setError] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [keyboardOffset, setKeyboardOffset] = useState(0);
   const [lockout, setLockout] = useState(() => getPinLockoutState());
+  const { keyboardOffset, maxSheetHeight } = useVisualViewportModal(open);
 
   useEffect(() => {
     if (!open) {
       setDigits('');
       setError(false);
       setChecking(false);
-      setKeyboardOffset(0);
       return;
     }
 
@@ -43,21 +43,7 @@ export function PinModal({
       inputRef.current?.focus();
     }, 60);
 
-    const vv = window.visualViewport;
-    const updateOffset = () => {
-      if (!vv) return;
-      const offset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      setKeyboardOffset(offset);
-    };
-    updateOffset();
-    vv?.addEventListener('resize', updateOffset);
-    vv?.addEventListener('scroll', updateOffset);
-
-    return () => {
-      clearTimeout(focusTimer);
-      vv?.removeEventListener('resize', updateOffset);
-      vv?.removeEventListener('scroll', updateOffset);
-    };
+    return () => clearTimeout(focusTimer);
   }, [open]);
 
   useEffect(() => {
@@ -101,11 +87,12 @@ export function PinModal({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      style={{ paddingBottom: `${keyboardOffset}px` }}
+      style={keyboardOffset > 0 ? { paddingBottom: `${keyboardOffset}px` } : undefined}
       onClick={onClose}
     >
       <div
         className={`modal-sheet stack-md ${error ? 'shake' : ''}`}
+        style={maxSheetHeight ? { maxHeight: `${maxSheetHeight}px` } : undefined}
         onClick={(e) => {
           e.stopPropagation();
           if (!lockout.isLockedOut) inputRef.current?.focus();

@@ -209,6 +209,7 @@
   align-items: flex-end;
   justify-content: center;
   padding: 0;
+  overflow-y: auto;
 }
 
 @media (min-width: 680px) {
@@ -218,8 +219,11 @@
 .modal-sheet {
   width: 100%;
   max-width: 40rem;
-  max-height: 90dvh;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-card);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   padding: 0.75rem 1rem calc(1.25rem + var(--safe-bottom));

@@ -18,12 +18,14 @@ interface PartMetricsCardProps {
   part: ProductModel;
   canViewCost: boolean;
   resolvedCost: number | null | undefined;
+  hasSyncedCostBundle?: boolean;
 }
 
 export function PartMetricsCard({
   part,
   canViewCost,
   resolvedCost,
+  hasSyncedCostBundle = true,
 }: PartMetricsCardProps) {
   const { t, lang } = useI18n();
   const [costRevealed, setCostRevealed] = useState(false);
@@ -102,6 +104,11 @@ export function PartMetricsCard({
               <span className="stat-tile-value" style={{ color: 'var(--danger-text)' }}>
                 {costRevealed ? <Ltr>{formattedCost}</Ltr> : '••••'}
               </span>
+              {!hasSyncedCostBundle && (resolvedCost === null || resolvedCost === undefined || resolvedCost <= 0) && (
+                <span className="text-muted" style={{ fontSize: '0.7rem', lineHeight: 1.2 }}>
+                  {t.costNotSyncedHint}
+                </span>
+              )}
             </div>
           )}
 

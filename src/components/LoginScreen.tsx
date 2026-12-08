@@ -155,18 +155,22 @@ export function LoginScreen({
             <label className="text-muted" htmlFor="login-server-url">
               {t.serverUrlOptionalLabel}
             </label>
-            <div className="search-input-wrap">
-              <span className="search-input-icon">
+            <div className="login-icon-field" dir="ltr">
+              <span className="login-field-icon" aria-hidden="true">
                 <Server size={16} />
               </span>
               <input
                 id="login-server-url"
                 type="url"
                 dir="ltr"
-                className="input search-input-padded mono-code"
+                className="login-field-input mono-code"
                 value={serverUrl}
                 onChange={(e) => setServerUrl(e.target.value)}
                 placeholder="http://192.168.1.50:5085"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </div>
           </div>
@@ -192,15 +196,15 @@ export function LoginScreen({
                 ))}
               </select>
             ) : (
-              <div className="search-input-wrap">
-                <span className="search-input-icon">
+              <div className="login-icon-field" dir="ltr">
+                <span className="login-field-icon" aria-hidden="true">
                   <User size={16} />
                 </span>
                 <input
                   id="login-account-select"
                   type="text"
                   dir="ltr"
-                  className="input search-input-padded"
+                  className="login-field-input"
                   value={userName}
                   onChange={(e) => setUserName(e.target.value)}
                   placeholder={t.usernamePlaceholder}

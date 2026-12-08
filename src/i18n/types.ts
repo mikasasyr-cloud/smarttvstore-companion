@@ -267,4 +267,7 @@ export interface Translations {
   partNumberLabel: string;
   showCostLabel: string;
   hideCostLabel: string;
+  costNotSyncedHint: string;
+  unlockAndDecryptTitle: string;
+  unlockAndDecryptDesc: string;
 }

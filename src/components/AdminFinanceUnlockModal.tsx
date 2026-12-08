@@ -1,6 +1,7 @@
 import { Eye, EyeOff, Lock, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n';
+import { useVisualViewportModal } from '../utils/visualViewport';
 
 interface AdminFinanceUnlockModalProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function AdminFinanceUnlockModal({
   const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
+  const { keyboardOffset, maxSheetHeight } = useVisualViewportModal(open);
 
   useEffect(() => {
     if (!open) {
@@ -35,8 +37,18 @@ export function AdminFinanceUnlockModal({
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="modal-sheet stack-md" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      style={keyboardOffset > 0 ? { paddingBottom: `${keyboardOffset}px` } : undefined}
+      onClick={onClose}
+    >
+      <div
+        className="modal-sheet stack-md"
+        style={maxSheetHeight ? { maxHeight: `${maxSheetHeight}px` } : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="drag-handle" aria-hidden="true" />
         <div className="row-between">
           <h2 className="text-primary-title row-wrap" style={{ gap: '0.45rem' }}>

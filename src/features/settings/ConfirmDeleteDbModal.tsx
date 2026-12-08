@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useI18n } from '../../i18n';
 import { verifyAdminPasswordForDelete } from '../../security/passwordVerifier';
 import { useSyncBlocker } from '../../sync/syncBlockers';
+import { useVisualViewportModal } from '../../utils/visualViewport';
 
 interface ConfirmDeleteDbModalProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function ConfirmDeleteDbModal({
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { keyboardOffset, maxSheetHeight } = useVisualViewportModal(open);
 
   useSyncBlocker(open);
 
@@ -57,8 +59,18 @@ export function ConfirmDeleteDbModal({
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={handleClose}>
-      <div className="modal-sheet stack-md" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      style={keyboardOffset > 0 ? { paddingBottom: `${keyboardOffset}px` } : undefined}
+      onClick={handleClose}
+    >
+      <div
+        className="modal-sheet stack-md"
+        style={maxSheetHeight ? { maxHeight: `${maxSheetHeight}px` } : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="row-between">
           <div className="row-wrap" style={{ gap: '0.45rem', color: 'var(--danger-text)' }}>
             <AlertTriangle size={18} />

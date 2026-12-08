@@ -113,3 +113,42 @@
 .cost-eye-btn:hover {
   background: #fee2e2;
 }
+
+.login-icon-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  width: 100%;
+  min-width: 0;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.login-icon-field:focus-within {
+  outline: 2px solid var(--accent-border);
+  border-color: var(--accent);
+}
+
+.login-field-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.login-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0.5rem 2.25rem 0.5rem 0;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  text-align: left;
+  direction: ltr;
+  outline: none;
+}
