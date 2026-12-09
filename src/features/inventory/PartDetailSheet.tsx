@@ -14,6 +14,7 @@ interface PartDetailSheetProps {
   serverUrl: string;
   authToken?: string;
   decryptedPartCosts: Record<string, number> | null;
+  onRequestUnlockCosts?: () => void;
   onClose: () => void;
   onCopy: (text: string) => void;
   onSelectTv: (tvId: string) => void;
@@ -30,6 +31,7 @@ export function PartDetailSheet({
   serverUrl,
   authToken,
   decryptedPartCosts,
+  onRequestUnlockCosts,
   onClose,
   onCopy,
   onSelectTv,
@@ -52,6 +54,7 @@ export function PartDetailSheet({
           serverUrl={serverUrl}
           authToken={authToken}
           decryptedPartCosts={decryptedPartCosts}
+          onRequestUnlockCosts={onRequestUnlockCosts}
           showCloseButton
           onClose={onClose}
           onCopy={onCopy}

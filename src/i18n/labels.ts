@@ -91,6 +91,7 @@ export function formatTxType(txType: string, lang: Lang): string {
 export function formatUserRole(role: UserRoleKind, t: Translations): string {
   if (role === 'Admin') return t.roleAdmin;
   if (role === 'Viewer') return t.roleViewer;
+  if (role === 'RepairTechnician') return t.roleRepairTechnician;
   return t.roleOperator;
 }
 

@@ -1,3 +1,5 @@
+import type { UserRoleKind } from '../db/types';
+
 export interface ServerPingResponse {
   status: string;
   app: string;
@@ -9,7 +11,7 @@ export interface ServerPingResponse {
 export interface ServerLoginResponse {
   token: string;
   userName: string;
-  role: 'Admin' | 'Operator' | 'Viewer';
+  role: UserRoleKind;
   expiresAtUtc: string;
 }
 
@@ -26,6 +28,15 @@ export interface EncryptedFinanceEnvelope {
 export interface EncryptedFinanceBundleRecord {
   financeBundle: EncryptedFinanceEnvelope;
   syncedAtUtc: string;
+}
+
+export interface EncryptedCostsBundleRecord {
+  costsBundle: EncryptedFinanceEnvelope;
+  syncedAtUtc: string;
+}
+
+export interface CompanionCostsPayload {
+  partCosts: Record<string, number>;
 }
 
 export interface CompanionFinanceCurrency {

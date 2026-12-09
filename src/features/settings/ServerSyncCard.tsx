@@ -84,7 +84,8 @@ export function ServerSyncCard({
         </label>
         <input
           id="sync-server-url-input"
-          type="url"
+          type="text"
+          inputMode="url"
           dir="ltr"
           className="input mono-code"
           value={urlInput}
@@ -92,7 +93,10 @@ export function ServerSyncCard({
             setUrlInput(e.target.value);
             setSyncServerUrl(e.target.value);
           }}
-          placeholder="http://192.168.1.50:5085"
+          placeholder="https://store.tailnet.ts.net"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
         />
       </div>
 

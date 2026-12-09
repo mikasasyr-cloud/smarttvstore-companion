@@ -3,7 +3,10 @@ import type { AuthSession } from '../db/types';
 import { getAutoLockOnBackground } from '../security/pinStore';
 import { loadAuthSession, saveAuthSession } from '../security/sessionStore';
 
-export function useAppSessionState(onSessionCleared: () => void) {
+export function useAppSessionState(
+  onSessionCleared: () => void,
+  onSessionRevoked?: () => void,
+) {
   const [session, setSession] = useState<AuthSession | null>(() => loadAuthSession());
 
   const updateSession = useCallback(
@@ -32,11 +35,14 @@ export function useAppSessionState(onSessionCleared: () => void) {
 
   useEffect(() => {
     function handleUnauthorized() {
-      updateSession(null);
+      setSession(null);
+      saveAuthSession(null);
+      onSessionCleared();
+      onSessionRevoked?.();
     }
     window.addEventListener('stvs:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('stvs:unauthorized', handleUnauthorized);
-  }, [updateSession]);
+  }, [onSessionCleared, onSessionRevoked]);
 
   return { session, updateSession };
 }

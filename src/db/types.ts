@@ -224,7 +224,7 @@ export interface PartyDetail {
   recentTransactions: AccountTransactionRow[];
 }
 
-export type UserRoleKind = 'Admin' | 'Operator' | 'Viewer';
+export type UserRoleKind = 'Admin' | 'Operator' | 'Viewer' | 'RepairTechnician';
 
 export interface AppUserRecord {
   userName: string;

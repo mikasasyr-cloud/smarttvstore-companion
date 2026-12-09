@@ -3,6 +3,7 @@ import { AppEntryGate } from './components/AppEntryGate';
 import { AppModals } from './components/AppModals';
 import { AppWorkspace } from './components/AppWorkspace';
 import { NavShell, type NavTab } from './components/NavShell';
+import { RepairTechnicianNoticeScreen } from './components/RepairTechnicianNoticeScreen';
 import { TopBar } from './components/TopBar';
 import { useAppSessionState } from './components/useAppSessionEffects';
 import { useUnlockAndModals } from './components/useUnlockAndModals';
@@ -17,6 +18,7 @@ import {
   type AutoSyncIntervalSec,
 } from './sync/syncConfig';
 import { useAutoSync } from './sync/useAutoSync';
+import { useCostBundleSync } from './sync/useCostBundleSync';
 import { useServerSync } from './sync/useServerSync';
 
 export function App() {
@@ -40,26 +42,14 @@ export function App() {
   }, []);
 
   const {
-    db,
-    metadata,
-    dbRevision,
-    loadingDb,
-    dbError,
-    importDbBytes,
-    selectDbFile,
-    applyStockQuantityUpdate,
-    clearDb,
+    db, metadata, dbRevision, loadingDb, dbError,
+    importDbBytes, selectDbFile, applyStockQuantityUpdate, clearDb,
   } = useCompanionDb(t.invalidDbFile, showToast);
 
   const {
-    syncing,
-    lastSyncCheckedAt,
-    decryptedFinance,
-    hasCachedEncryptedFinance,
-    wipeFinanceFromRam,
-    resetSyncCacheState,
-    decryptCachedFinance,
-    syncWithSession,
+    syncing, lastSyncCheckedAt, decryptedFinance,
+    hasCachedEncryptedFinance, setHasCachedEncryptedFinance,
+    wipeFinanceFromRam, resetSyncCacheState, decryptCachedFinance, syncWithSession,
   } = useServerSync({
     importDbBytes,
     hasLocalDb: Boolean(db),
@@ -70,6 +60,12 @@ export function App() {
     alreadyUpToDateMsg: t.alreadyUpToDateToast,
   });
 
+  const {
+    decryptedCostsOnly, hasCachedEncryptedCosts,
+    wipeCostsFromRam, clearCachedCostsState, purgeRevokedSecrets,
+    decryptCachedCosts, unlockCostsWithPassword,
+  } = useCostBundleSync();
+
   const handleCopy = useCallback(
     (text: string) => {
       if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(text);
@@ -78,21 +74,34 @@ export function App() {
     [showToast, t.copySuccess],
   );
 
-  const { session, updateSession } = useAppSessionState(wipeFinanceFromRam);
+  const wipeAllRamSecrets = useCallback(() => {
+    wipeFinanceFromRam();
+    wipeCostsFromRam();
+  }, [wipeFinanceFromRam, wipeCostsFromRam]);
+
+  const handleSessionRevoked = useCallback(() => {
+    void purgeRevokedSecrets(wipeFinanceFromRam, setHasCachedEncryptedFinance);
+  }, [purgeRevokedSecrets, setHasCachedEncryptedFinance, wipeFinanceFromRam]);
+
+  const { session, updateSession } = useAppSessionState(wipeAllRamSecrets, handleSessionRevoked);
 
   const profile = useMemo(() => (db ? getStoreSettingsProfile(db) : null), [db, dbRevision]);
   const serverUrl = getSyncServerUrl();
-  const canServerSync = Boolean(serverUrl && hasActiveServerToken(session));
+  const canServerSync = Boolean(
+    serverUrl && hasActiveServerToken(session) && session?.role !== 'RepairTechnician',
+  );
 
   const unlockModals = useUnlockAndModals({
     db,
     session,
+    lang,
     hasDecryptedFinance: Boolean(decryptedFinance),
     hasCachedEncryptedFinance,
     invalidPasswordMsg: t.loginInvalidError,
     updateSession,
     setActiveTab,
     decryptCachedFinance,
+    unlockCostsWithPassword,
     syncWithSession,
     notifyManualSyncSuccess: () => notifyManualSyncRef.current(),
   });
@@ -125,6 +134,17 @@ export function App() {
       : profile.storeNameEn || profile.storeName
     : t.appTitle;
 
+  if (session?.role === 'RepairTechnician') {
+    return (
+      <RepairTechnicianNoticeScreen
+        session={session}
+        storeName={displayStoreName}
+        serverUrl={serverUrl}
+        onSignOut={() => updateSession(null)}
+      />
+    );
+  }
+
   const needsGate = !db || !metadata || !profile || !session;
   if (needsGate) {
     return (
@@ -140,6 +160,11 @@ export function App() {
         onSetServerConnectFlow={setServerConnectFlow}
         onSelectFile={(file) => void selectDbFile(file)}
         onOnlineLoginSuccess={async (nextSession, password) => {
+          if (nextSession.role === 'RepairTechnician') {
+            updateSession({ ...nextSession, isPrivacyLocked: true });
+            setServerConnectFlow(false);
+            return;
+          }
           await syncWithSession(nextSession, password);
           notifyManualSyncSuccess();
           updateSession(nextSession);
@@ -147,8 +172,13 @@ export function App() {
           setActiveTab('inventory');
         }}
         onOfflineLoginSuccess={async (userName, role, password) => {
+          if (role === 'RepairTechnician') {
+            updateSession({ userName, role, isPrivacyLocked: true });
+            return;
+          }
           if (role === 'Admin') {
-            await decryptCachedFinance(password).catch(() => false);
+            const finOk = await decryptCachedFinance(password).catch(() => false);
+            if (!finOk) await decryptCachedCosts(password).catch(() => false);
           }
           updateSession({ userName, role, isPrivacyLocked: role !== 'Admin' });
           setActiveTab('inventory');
@@ -159,13 +189,9 @@ export function App() {
 
   const isAdmin = session.role === 'Admin';
   const effectiveTab: NavTab = !isAdmin && activeTab === 'finance' ? 'inventory' : activeTab;
-
   const screenTitles: Record<NavTab, string> = {
-    inventory: t.navInventory,
-    tvs: t.tabTvModels,
-    finance: t.pageHeaderFinance,
-    guide: t.pageHeaderGuide,
-    settings: t.navSettings,
+    inventory: t.navInventory, tvs: t.tabTvModels, finance: t.pageHeaderFinance,
+    guide: t.pageHeaderGuide, settings: t.navSettings,
   };
 
   function handleChangeTab(next: NavTab) {
@@ -185,7 +211,7 @@ export function App() {
         metadata={metadata}
         session={session}
         lastSyncCheckedAt={lastSyncCheckedAt}
-        hasDecryptedFinance={Boolean(decryptedFinance)}
+        hasDecryptedFinance={Boolean(decryptedFinance || decryptedCostsOnly)}
         onRequestUnlock={() => unlockModals.requestAdminUnlock()}
         onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
         onSignOut={() => updateSession(null)}
@@ -214,19 +240,15 @@ export function App() {
             autoSyncEnabled={autoSyncEnabled}
             autoSyncIntervalSec={autoSyncIntervalSec}
             decryptedFinance={decryptedFinance}
+            decryptedCostsOnly={decryptedCostsOnly}
             hasCachedEncryptedFinance={hasCachedEncryptedFinance}
+            hasCachedEncryptedCosts={hasCachedEncryptedCosts}
             jumpTvId={jumpTvId}
             jumpPartId={jumpPartId}
             onClearJumpTv={() => setJumpTvId(null)}
             onClearJumpPart={() => setJumpPartId(null)}
-            onJumpToTv={(tvId) => {
-              setJumpTvId(tvId);
-              setActiveTab('tvs');
-            }}
-            onJumpToPart={(productId1) => {
-              setJumpPartId(productId1);
-              setActiveTab('inventory');
-            }}
+            onJumpToTv={(tvId) => { setJumpTvId(tvId); setActiveTab('tvs'); }}
+            onJumpToPart={(productId1) => { setJumpPartId(productId1); setActiveTab('inventory'); }}
             onCopy={handleCopy}
             onChangeAutoSync={(enabled, sec) => {
               setAutoSyncEnabledState(enabled);
@@ -240,11 +262,13 @@ export function App() {
             }}
             onRequestUnlock={() => unlockModals.requestAdminUnlock()}
             onRequestDecryptFinance={() => unlockModals.openFinanceModal('decrypt')}
+            onRequestUnlockCosts={() => unlockModals.openFinanceModal('costs')}
             onLockNow={() => updateSession({ ...session, isPrivacyLocked: true })}
             onSignOut={() => updateSession(null)}
             onClearDb={() => {
               void clearDb().then(() => {
                 resetSyncCacheState();
+                void clearCachedCostsState();
                 updateSession(null);
                 setServerConnectFlow(false);
                 setActiveTab('inventory');

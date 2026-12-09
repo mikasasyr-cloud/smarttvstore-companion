@@ -19,6 +19,7 @@ interface PartMetricsCardProps {
   canViewCost: boolean;
   resolvedCost: number | null | undefined;
   hasSyncedCostBundle?: boolean;
+  onRequestUnlockCosts?: () => void;
 }
 
 export function PartMetricsCard({
@@ -26,6 +27,7 @@ export function PartMetricsCard({
   canViewCost,
   resolvedCost,
   hasSyncedCostBundle = true,
+  onRequestUnlockCosts,
 }: PartMetricsCardProps) {
   const { t, lang } = useI18n();
   const [costRevealed, setCostRevealed] = useState(false);
@@ -105,9 +107,20 @@ export function PartMetricsCard({
                 {costRevealed ? <Ltr>{formattedCost}</Ltr> : '••••'}
               </span>
               {!hasSyncedCostBundle && (resolvedCost === null || resolvedCost === undefined || resolvedCost <= 0) && (
-                <span className="text-muted" style={{ fontSize: '0.7rem', lineHeight: 1.2 }}>
-                  {t.costNotSyncedHint}
-                </span>
+                onRequestUnlockCosts ? (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    style={{ minHeight: '1.85rem', padding: '0.15rem 0.5rem', fontSize: '0.78rem' }}
+                    onClick={onRequestUnlockCosts}
+                  >
+                    {t.unlockCostsBtn}
+                  </button>
+                ) : (
+                  <span className="text-muted" style={{ fontSize: '0.78rem', lineHeight: 1.25 }}>
+                    {t.costNotSyncedHint}
+                  </span>
+                )
               )}
             </div>
           )}

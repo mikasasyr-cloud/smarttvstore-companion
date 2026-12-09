@@ -1,5 +1,9 @@
 import { base64ToBytes } from '../security/passwordVerifier';
-import type { CompanionFinancePayload, EncryptedFinanceEnvelope } from './types';
+import type {
+  CompanionCostsPayload,
+  CompanionFinancePayload,
+  EncryptedFinanceEnvelope,
+} from './types';
 
 function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
   const out = new Uint8Array(a.length + b.length);
@@ -8,10 +12,10 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
-export async function decryptFinanceEnvelope(
+async function decryptAesGcmJson<T>(
   envelope: EncryptedFinanceEnvelope,
   password: string,
-): Promise<CompanionFinancePayload> {
+): Promise<T> {
   if (
     !password ||
     envelope.alg !== 'AES-256-GCM' ||
@@ -19,7 +23,7 @@ export async function decryptFinanceEnvelope(
     !envelope.iterations ||
     envelope.iterations <= 0
   ) {
-    throw new Error('Invalid encrypted finance envelope or missing password.');
+    throw new Error('Invalid encrypted envelope or missing password.');
   }
 
   if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
@@ -32,7 +36,7 @@ export async function decryptFinanceEnvelope(
   const tag = base64ToBytes(envelope.tagBase64);
 
   if (!salt || !iv || !ciphertext || !tag || tag.length !== 16) {
-    throw new Error('Malformed base64 fields in encrypted finance bundle.');
+    throw new Error('Malformed base64 fields in encrypted bundle.');
   }
 
   const enc = new TextEncoder();
@@ -69,5 +73,32 @@ export async function decryptFinanceEnvelope(
   );
 
   const jsonStr = new TextDecoder().decode(plainBuf);
-  return JSON.parse(jsonStr) as CompanionFinancePayload;
+  return JSON.parse(jsonStr) as T;
+}
+
+export async function decryptFinanceEnvelope(
+  envelope: EncryptedFinanceEnvelope,
+  password: string,
+): Promise<CompanionFinancePayload> {
+  return decryptAesGcmJson<CompanionFinancePayload>(envelope, password);
+}
+
+export async function decryptCostsEnvelope(
+  envelope: EncryptedFinanceEnvelope,
+  password: string,
+): Promise<Record<string, number>> {
+  const decoded = await decryptAesGcmJson<CompanionCostsPayload | Record<string, number>>(
+    envelope,
+    password,
+  );
+  if (
+    decoded &&
+    typeof decoded === 'object' &&
+    'partCosts' in decoded &&
+    decoded.partCosts &&
+    typeof decoded.partCosts === 'object'
+  ) {
+    return decoded.partCosts as Record<string, number>;
+  }
+  return (decoded ?? {}) as Record<string, number>;
 }

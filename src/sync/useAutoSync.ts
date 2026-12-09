@@ -30,7 +30,12 @@ export function useAutoSync({
 }: UseAutoSyncParams) {
   const activeUiBlocker = useHasActiveSyncBlockers();
   const isBlocked = modalBlocked || activeUiBlocker;
-  const hasCredentials = Boolean(hasLocalDb && canServerSync && session?.token);
+  const hasCredentials = Boolean(
+    hasLocalDb &&
+      canServerSync &&
+      session?.token &&
+      session.role !== 'RepairTechnician',
+  );
 
   const latestRef = useRef({
     enabled,

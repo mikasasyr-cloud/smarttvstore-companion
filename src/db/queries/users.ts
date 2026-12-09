@@ -2,10 +2,14 @@ import type { Database } from 'sql.js';
 import { queryAll, queryOne } from '../sqliteEngine';
 import type { AppUserRecord, UserRoleKind } from '../types';
 
-function normalizeRole(raw: unknown): UserRoleKind {
-  const val = String(raw ?? '').trim().toLowerCase();
+export function normalizeUserRole(raw: unknown): UserRoleKind {
+  const val = String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
   if (val === 'admin' || val === 'manager') return 'Admin';
   if (val === 'viewer') return 'Viewer';
+  if (val === 'repairtechnician') return 'RepairTechnician';
   return 'Operator';
 }
 
@@ -20,7 +24,7 @@ function mapUserRow(r: Record<string, unknown>): AppUserRecord {
     userName: String(r.UserName ?? ''),
     passwordHash: String(r.PasswordHash ?? ''),
     passwordSalt: String(r.PasswordSalt ?? ''),
-    userRole: normalizeRole(r.UserRole),
+    userRole: normalizeUserRole(r.UserRole),
     userNote: r.UserNote ? String(r.UserNote) : null,
     failedAttempts: Number(r.FailedAttempts ?? 0),
     lockoutUntil,

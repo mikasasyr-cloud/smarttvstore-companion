@@ -44,6 +44,7 @@ interface InventoryViewProps {
   onJumpToTv: (tvId: string) => void;
   onSelectDbFile: (file: File) => void;
   onStockAdjusted: (partId: string, newQuantity: number) => Promise<void>;
+  onRequestUnlockCosts?: () => void;
 }
 
 export function InventoryView({
@@ -64,6 +65,7 @@ export function InventoryView({
   onJumpToTv,
   onSelectDbFile,
   onStockAdjusted,
+  onRequestUnlockCosts,
 }: InventoryViewProps) {
   const { t } = useI18n();
   const isWide = useIsWideLayout();
@@ -243,6 +245,7 @@ export function InventoryView({
               serverUrl={serverUrl}
               authToken={authToken}
               decryptedPartCosts={decryptedPartCosts}
+              onRequestUnlockCosts={onRequestUnlockCosts}
               showCloseButton={false}
               onCopy={onCopy}
               onSelectTv={onJumpToTv}
@@ -263,12 +266,10 @@ export function InventoryView({
           serverUrl={serverUrl}
           authToken={authToken}
           decryptedPartCosts={decryptedPartCosts}
+          onRequestUnlockCosts={onRequestUnlockCosts}
           onClose={() => setSelectedPartId(null)}
           onCopy={onCopy}
-          onSelectTv={(tvId) => {
-            setSelectedPartId(null);
-            onJumpToTv(tvId);
-          }}
+          onSelectTv={(tvId) => { setSelectedPartId(null); onJumpToTv(tvId); }}
           onStockAdjusted={onStockAdjusted}
         />
       )}
@@ -283,11 +284,8 @@ export function InventoryView({
         onChangeStock={(v) => { setStockFilter(v); setLimit(PAGE_SIZE); }}
         onChangeSort={(v) => { setSortMode(v); setLimit(PAGE_SIZE); }}
         onReset={() => {
-          setTypeFilter('ALL');
-          setStockFilter('in_stock');
-          setSortMode('sortIdAsc');
-          setShowAllOverride(false);
-          setLimit(PAGE_SIZE);
+          setTypeFilter('ALL'); setStockFilter('in_stock'); setSortMode('sortIdAsc');
+          setShowAllOverride(false); setLimit(PAGE_SIZE);
         }}
         onClose={() => setFilterOpen(false)}
       />

@@ -1,11 +1,15 @@
 import type { DbMetadata } from '../db/types';
-import type { EncryptedFinanceBundleRecord } from '../sync/types';
+import type {
+  EncryptedCostsBundleRecord,
+  EncryptedFinanceBundleRecord,
+} from '../sync/types';
 
 const IDB_NAME = 'smarttvstore_companion_idb';
 const IDB_VERSION = 1;
 const STORE_NAME = 'databases';
 const ACTIVE_KEY = 'active_db';
 const FINANCE_BUNDLE_KEY = 'encrypted_finance_bundle';
+const COSTS_BUNDLE_KEY = 'encrypted_costs_bundle';
 
 export interface StoredDbPayload {
   bytes: Uint8Array;
@@ -71,6 +75,7 @@ export async function clearDbFromIndexedDb(): Promise<void> {
       const tx = idb.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(ACTIVE_KEY);
       tx.objectStore(STORE_NAME).delete(FINANCE_BUNDLE_KEY);
+      tx.objectStore(STORE_NAME).delete(COSTS_BUNDLE_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Failed to clear DB from IndexedDB'));
     });
@@ -112,6 +117,45 @@ export async function loadEncryptedFinanceBundle(): Promise<EncryptedFinanceBund
         resolve(res && res.financeBundle ? res : null);
       };
       req.onerror = () => reject(req.error ?? new Error('Failed to load encrypted finance bundle'));
+    });
+  } finally {
+    idb.close();
+  }
+}
+
+export async function saveEncryptedCostsBundle(
+  bundle: EncryptedCostsBundleRecord | null,
+): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const idb = await openIdb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = idb.transaction(STORE_NAME, 'readwrite');
+      if (bundle) {
+        tx.objectStore(STORE_NAME).put(bundle, COSTS_BUNDLE_KEY);
+      } else {
+        tx.objectStore(STORE_NAME).delete(COSTS_BUNDLE_KEY);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to save encrypted costs bundle'));
+    });
+  } finally {
+    idb.close();
+  }
+}
+
+export async function loadEncryptedCostsBundle(): Promise<EncryptedCostsBundleRecord | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  const idb = await openIdb();
+  try {
+    return await new Promise<EncryptedCostsBundleRecord | null>((resolve, reject) => {
+      const tx = idb.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).get(COSTS_BUNDLE_KEY);
+      req.onsuccess = () => {
+        const res = req.result as EncryptedCostsBundleRecord | undefined;
+        resolve(res && res.costsBundle ? res : null);
+      };
+      req.onerror = () => reject(req.error ?? new Error('Failed to load encrypted costs bundle'));
     });
   } finally {
     idb.close();

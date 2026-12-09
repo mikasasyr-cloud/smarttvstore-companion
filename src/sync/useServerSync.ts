@@ -119,7 +119,9 @@ export function useServerSync({
       options?: { silent?: boolean },
     ): Promise<SyncRunOutcome> => {
       const serverUrl = getSyncServerUrl();
-      if (!serverUrl || !targetSession.token) return 'skipped';
+      if (!serverUrl || !targetSession.token || targetSession.role === 'RepairTechnician') {
+        return 'skipped';
+      }
       if (inFlightRef.current) return 'skipped';
 
       const silent = Boolean(options?.silent);

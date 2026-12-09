@@ -10,10 +10,11 @@
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  padding: 0.14rem 0.5rem;
+  padding: 0.16rem 0.52rem;
   border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.78125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   background: var(--bg-muted);
   color: var(--text-secondary);
   border: 1px solid var(--border-subtle);
@@ -33,9 +34,9 @@
 }
 
 .pill-count {
-  font-size: 0.75rem;
-  font-weight: 800;
-  opacity: 0.85;
+  font-size: 0.78125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .status-dot {
@@ -55,7 +56,7 @@
 .chip.active .dot-out { background: #fecaca; }
 
 .inventory-meta-line {
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   gap: 0.4rem;
 }
 
@@ -63,12 +64,13 @@
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  padding: 0.14rem 0.5rem;
+  padding: 0.16rem 0.52rem;
   border-radius: 999px;
-  background: #0f172a;
+  background: #0F172A;
   color: #f8fafc;
-  font-size: 0.74rem;
+  font-size: 0.78125rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
@@ -82,7 +84,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  font-size: 0.75rem;
+  font-size: 0.78125rem;
   font-weight: 700;
 }
 
@@ -126,7 +128,8 @@
 
 .metric-qty-hero {
   font-size: 1.55rem;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
 

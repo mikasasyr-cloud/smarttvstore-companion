@@ -23,7 +23,9 @@ interface AppWorkspaceProps {
   autoSyncEnabled: boolean;
   autoSyncIntervalSec: AutoSyncIntervalSec;
   decryptedFinance: CompanionFinancePayload | null;
+  decryptedCostsOnly: Record<string, number> | null;
   hasCachedEncryptedFinance: boolean;
+  hasCachedEncryptedCosts: boolean;
   jumpTvId: string | null;
   jumpPartId: string | null;
   onClearJumpTv: () => void;
@@ -37,6 +39,7 @@ interface AppWorkspaceProps {
   onStockAdjusted: (partId: string, newQty: number) => Promise<void>;
   onRequestUnlock: () => void;
   onRequestDecryptFinance: () => void;
+  onRequestUnlockCosts: () => void;
   onLockNow: () => void;
   onSignOut: () => void;
   onClearDb: () => void;
@@ -56,7 +59,9 @@ export function AppWorkspace({
   autoSyncEnabled,
   autoSyncIntervalSec,
   decryptedFinance,
+  decryptedCostsOnly,
   hasCachedEncryptedFinance,
+  hasCachedEncryptedCosts,
   jumpTvId,
   jumpPartId,
   onClearJumpTv,
@@ -70,13 +75,18 @@ export function AppWorkspace({
   onStockAdjusted,
   onRequestUnlock,
   onRequestDecryptFinance,
+  onRequestUnlockCosts,
   onLockNow,
   onSignOut,
   onClearDb,
 }: AppWorkspaceProps) {
   const isAdmin = session.role === 'Admin';
   const canViewCost = isAdmin && !session.isPrivacyLocked;
-  const decryptedPartCosts = decryptedFinance?.partCosts ?? null;
+  const decryptedPartCosts = decryptedFinance?.partCosts ?? decryptedCostsOnly;
+  const canUnlockCosts =
+    canViewCost &&
+    !decryptedPartCosts &&
+    (canServerSync || hasCachedEncryptedCosts || hasCachedEncryptedFinance);
 
   if (activeTab === 'inventory') {
     return (
@@ -98,6 +108,7 @@ export function AppWorkspace({
         onJumpToTv={onJumpToTv}
         onSelectDbFile={onSelectDbFile}
         onStockAdjusted={onStockAdjusted}
+        onRequestUnlockCosts={canUnlockCosts ? onRequestUnlockCosts : undefined}
       />
     );
   }

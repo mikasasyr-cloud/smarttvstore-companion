@@ -4,7 +4,7 @@ import type { NavTab } from './NavShell';
 import type { AuthSession } from '../db/types';
 import { useI18n } from '../i18n';
 
-export type FinanceModalMode = 'sync' | 'decrypt' | 'unlockAndDecrypt' | null;
+export type FinanceModalMode = 'sync' | 'decrypt' | 'unlockAndDecrypt' | 'costs' | null;
 
 interface AppModalsProps {
   session: AuthSession;
@@ -37,15 +37,19 @@ export function AppModals({
   const financeTitle =
     financeModalMode === 'sync'
       ? t.syncNowBtn
-      : financeModalMode === 'unlockAndDecrypt'
-        ? t.unlockAndDecryptTitle
-        : t.decryptFinanceTitle;
+      : financeModalMode === 'costs'
+        ? t.unlockCostsTitle
+        : financeModalMode === 'unlockAndDecrypt'
+          ? t.unlockAndDecryptTitle
+          : t.decryptFinanceTitle;
   const financeDesc =
     financeModalMode === 'sync'
       ? t.adminSyncPasswordDesc
-      : financeModalMode === 'unlockAndDecrypt'
-        ? t.unlockAndDecryptDesc
-        : t.decryptFinanceDesc;
+      : financeModalMode === 'costs'
+        ? t.unlockCostsDesc
+        : financeModalMode === 'unlockAndDecrypt'
+          ? t.unlockAndDecryptDesc
+          : t.decryptFinanceDesc;
 
   return (
     <>

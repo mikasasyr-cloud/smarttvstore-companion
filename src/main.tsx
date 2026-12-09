@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { I18nProvider } from './i18n';
+import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/layout.css';
 import './styles/components.css';

@@ -1,5 +1,5 @@
 import type { Database } from 'sql.js';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, FileUp, Globe, LogIn, Server, ShieldAlert, User } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, FileUp, Globe, LogIn, Server, User } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { listAppUsers } from '../db/queries/users';
 import type { AuthSession, UserRoleKind } from '../db/types';
@@ -7,16 +7,11 @@ import { useI18n } from '../i18n';
 import { formatUserRole } from '../i18n/labels';
 import { authenticateAppUser } from '../security/passwordVerifier';
 import { resetPinLockout } from '../security/pinStore';
-import { loginWithSyncServer } from '../sync/syncClient';
-import { getSyncServerUrl, setSyncServerUrl } from '../sync/syncConfig';
+import { getSessionRevokedNotice, setSessionRevokedNotice } from '../security/sessionStore';
+import { loginWithSyncServer, SyncApiError } from '../sync/syncClient';
+import { getSyncServerUrl, isValidServerUrl, setSyncServerUrl } from '../sync/syncConfig';
 import { getDbFileInputAccept } from '../utils/filePicker';
-
-function isValidHttpUrl(raw: string): boolean {
-  try {
-    const p = new URL(raw.trim()).protocol;
-    return p === 'http:' || p === 'https:';
-  } catch { return false; }
-}
+import { LoginStatusBanners } from './LoginStatusBanners';
 
 interface LoginScreenProps {
   db: Database | null;
@@ -45,14 +40,38 @@ export function LoginScreen({
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const hasValidServerUrl = isValidHttpUrl(serverUrl);
+  const [lastErrorCode, setLastErrorCode] = useState<string | null>(null);
+  const [revokedNotice, setRevokedNotice] = useState(getSessionRevokedNotice);
+  const hasValidServerUrl = isValidServerUrl(serverUrl);
+
+  async function runOfflineAuth(): Promise<void> {
+    if (!db) {
+      setErrorMsg(t.missingDbAndServerError);
+      return;
+    }
+    const offlineRes = await authenticateAppUser(db, userName, password);
+    if (!offlineRes.ok) {
+      setErrorMsg(
+        offlineRes.reason === 'ACCOUNT_DISABLED' ? t.loginDisabledError : t.loginInvalidError,
+      );
+      return;
+    }
+    setSessionRevokedNotice(null);
+    setRevokedNotice(null);
+    if (offlineRes.user.userRole === 'Admin') resetPinLockout();
+    await onOfflineLoginSuccess(offlineRes.user.userName, offlineRes.user.userRole, password);
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting || !userName.trim() || !password) return;
     setSubmitting(true);
     setErrorMsg(null);
+    setLastErrorCode(null);
+    setSessionRevokedNotice(null);
+    setRevokedNotice(null);
     const cleanUrl = setSyncServerUrl(serverUrl);
+    if (cleanUrl !== serverUrl) setServerUrl(cleanUrl);
 
     try {
       if (cleanUrl) {
@@ -72,31 +91,37 @@ export function LoginScreen({
           return;
         }
         if (serverAttempt.kind === 'REJECTED') {
+          setLastErrorCode(serverAttempt.error.errorCode);
           setErrorMsg(lang === 'ar' ? serverAttempt.error.messageAr : serverAttempt.error.messageEn);
           return;
         }
         if (!db) {
+          setLastErrorCode(serverAttempt.error.errorCode);
           setErrorMsg(lang === 'ar' ? serverAttempt.error.messageAr : serverAttempt.error.messageEn);
           return;
         }
       }
 
-      if (!db) {
-        setErrorMsg(t.missingDbAndServerError);
-        return;
-      }
-
-      const offlineRes = await authenticateAppUser(db, userName, password);
-      if (!offlineRes.ok) {
-        setErrorMsg(
-          offlineRes.reason === 'ACCOUNT_DISABLED' ? t.loginDisabledError : t.loginInvalidError,
-        );
-        return;
-      }
-      if (offlineRes.user.userRole === 'Admin') resetPinLockout();
-      await onOfflineLoginSuccess(offlineRes.user.userName, offlineRes.user.userRole, password);
+      await runOfflineAuth();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t.loginInvalidError);
+      if (err instanceof SyncApiError) {
+        setLastErrorCode(err.errorCode);
+        setErrorMsg(lang === 'ar' ? err.messageAr : err.messageEn);
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : t.loginInvalidError);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleContinueOffline() {
+    if (submitting || !db || !userName.trim() || !password) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    setLastErrorCode(null);
+    try {
+      await runOfflineAuth();
     } finally {
       setSubmitting(false);
     }
@@ -105,13 +130,8 @@ export function LoginScreen({
   return (
     <div
       style={{
-        minHeight: '100dvh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '1.25rem 1rem',
-        paddingTop: 'calc(1.25rem + var(--safe-top))',
-        paddingBottom: 'calc(1.25rem + var(--safe-bottom))',
+        minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        padding: 'calc(1.25rem + var(--safe-top)) 1rem calc(1.25rem + var(--safe-bottom))',
       }}
     >
       <div className="card stack-lg" style={{ maxWidth: '27rem', width: '100%' }}>
@@ -123,7 +143,7 @@ export function LoginScreen({
               style={{ width: '2.75rem', height: '2.75rem', borderRadius: '0.625rem' }}
             />
             <div>
-              <div style={{ fontWeight: 800, fontSize: '1rem' }}>{storeName}</div>
+              <div style={{ fontWeight: 700, fontSize: '1rem' }}>{storeName}</div>
               <div className="text-muted">{t.loginTitle}</div>
             </div>
           </div>
@@ -137,16 +157,15 @@ export function LoginScreen({
           </button>
         </div>
 
-        <p className="text-muted" style={{ margin: 0 }}>
-          {t.loginSubtitle}
-        </p>
+        <p className="text-muted" style={{ margin: 0 }}>{t.loginSubtitle}</p>
 
-        {errorMsg && (
-          <div className="badge badge-danger" style={{ padding: '0.75rem', whiteSpace: 'normal' }}>
-            <ShieldAlert size={16} />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        <LoginStatusBanners
+          revokedNotice={revokedNotice}
+          errorMsg={errorMsg}
+          canFallbackOffline={Boolean(db && lastErrorCode === 'COMPANION_SYNC_DISABLED')}
+          submitting={submitting}
+          onContinueOffline={() => void handleContinueOffline()}
+        />
 
         <form className="stack-md" onSubmit={(e) => void handleSubmit(e)}>
           <div className="stack-sm">
@@ -159,12 +178,12 @@ export function LoginScreen({
               </span>
               <input
                 id="login-server-url"
-                type="url"
+                type="text"
                 dir="ltr"
                 className="login-field-input mono-code"
                 value={serverUrl}
                 onChange={(e) => setServerUrl(e.target.value)}
-                placeholder="http://192.168.1.50:5085"
+                placeholder="https://store.tailnet.ts.net"
                 inputMode="url"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -179,18 +198,13 @@ export function LoginScreen({
           </div>
 
           <div className="stack-sm">
-            <label className="text-muted" htmlFor="login-account-select">
-              {t.selectAccountLabel}
-            </label>
+            <label className="text-muted" htmlFor="login-account-select">{t.selectAccountLabel}</label>
             {users.length > 0 ? (
               <select
                 id="login-account-select"
                 className="select"
                 value={userName}
-                onChange={(e) => {
-                  setUserName(e.target.value);
-                  setErrorMsg(null);
-                }}
+                onChange={(e) => { setUserName(e.target.value); setErrorMsg(null); }}
               >
                 {users.map((u) => (
                   <option key={u.userName} value={u.userName}>
@@ -200,9 +214,7 @@ export function LoginScreen({
               </select>
             ) : (
               <div className="login-icon-field" dir="ltr">
-                <span className="login-field-icon" aria-hidden="true">
-                  <User size={16} />
-                </span>
+                <span className="login-field-icon" aria-hidden="true"><User size={16} /></span>
                 <input
                   id="login-account-select"
                   type="text"
@@ -218,9 +230,7 @@ export function LoginScreen({
           </div>
 
           <div className="stack-sm">
-            <label className="text-muted" htmlFor="login-password-input">
-              {t.passwordPlaceholder}
-            </label>
+            <label className="text-muted" htmlFor="login-password-input">{t.passwordPlaceholder}</label>
             <div style={{ position: 'relative' }}>
               <input
                 id="login-password-input"
@@ -228,10 +238,7 @@ export function LoginScreen({
                 className="input"
                 style={{ paddingInlineEnd: '2.75rem' }}
                 value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setErrorMsg(null);
-                }}
+                onChange={(e) => { setPassword(e.target.value); setErrorMsg(null); }}
                 placeholder={t.passwordPlaceholder}
                 autoComplete="current-password"
               />
@@ -250,11 +257,7 @@ export function LoginScreen({
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={submitting || !userName.trim() || !password}
-          >
+          <button type="submit" className="btn btn-primary" disabled={submitting || !userName.trim() || !password}>
             <LogIn size={18} />
             <span>{submitting ? t.signingInBtn : t.signInBtn}</span>
           </button>
@@ -278,12 +281,7 @@ export function LoginScreen({
               <span>{t.backBtn}</span>
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-sm"
-            style={{ flex: 1 }}
-            onClick={() => fileRef.current?.click()}
-          >
+          <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => fileRef.current?.click()}>
             <FileUp size={16} />
             <span>{t.updateDbBtn}</span>
           </button>

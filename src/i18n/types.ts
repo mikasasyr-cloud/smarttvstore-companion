@@ -29,6 +29,7 @@ export interface Translations {
   roleAdmin: string;
   roleOperator: string;
   roleViewer: string;
+  roleRepairTechnician: string;
   customerView: string;
   ownerView: string;
   lockNow: string;
@@ -270,4 +271,12 @@ export interface Translations {
   costNotSyncedHint: string;
   unlockAndDecryptTitle: string;
   unlockAndDecryptDesc: string;
+  repairTechRestrictedTitle: string;
+  repairTechRestrictedDesc: string;
+  openWebPortalRepairsBtn: string;
+  sessionRevokedNotice: string;
+  continueOfflineCachedBtn: string;
+  unlockCostsTitle: string;
+  unlockCostsDesc: string;
+  unlockCostsBtn: string;
 }

@@ -29,6 +29,7 @@ interface PartDetailContentProps {
   serverUrl: string;
   authToken?: string;
   decryptedPartCosts: Record<string, number> | null;
+  onRequestUnlockCosts?: () => void;
   showCloseButton: boolean;
   onClose?: () => void;
   onCopy: (text: string) => void;
@@ -65,6 +66,7 @@ export function PartDetailContent({
   serverUrl,
   authToken,
   decryptedPartCosts,
+  onRequestUnlockCosts,
   showCloseButton,
   onClose,
   onCopy,
@@ -143,6 +145,7 @@ export function PartDetailContent({
         canViewCost={canViewCost}
         resolvedCost={resolvedCost}
         hasSyncedCostBundle={Boolean(decryptedPartCosts)}
+        onRequestUnlockCosts={onRequestUnlockCosts}
       />
 
       <StockAdjustBar

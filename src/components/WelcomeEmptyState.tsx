@@ -78,12 +78,16 @@ export function WelcomeEmptyState({
             <span>{t.serverSyncTitle}</span>
           </div>
           <input
-            type="url"
+            type="text"
+            inputMode="url"
             dir="ltr"
             className="input mono-code"
             value={serverUrl}
             onChange={(e) => setServerUrl(e.target.value)}
-            placeholder="http://192.168.1.50:5085"
+            placeholder="https://store.tailnet.ts.net"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
           />
           <button
             type="submit"

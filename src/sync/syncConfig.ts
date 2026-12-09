@@ -19,9 +19,25 @@ export function normalizeServerUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (!trimmed) return '';
   if (!/^https?:\/\//i.test(trimmed)) {
-    return `http://${trimmed}`;
+    const hostPart = trimmed.split('/')[0] ?? '';
+    const isTailscaleHost = /\.ts\.net(?::\d+)?$/i.test(hostPart);
+    return `${isTailscaleHost ? 'https' : 'http'}://${trimmed}`;
   }
   return trimmed;
+}
+
+export function isValidServerUrl(raw: string): boolean {
+  const normalized = normalizeServerUrl(raw);
+  if (!normalized) return false;
+  try {
+    const parsed = new URL(normalized);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function getSyncServerUrl(): string {
@@ -77,11 +93,28 @@ export function setLastSyncCheckedAt(iso: string | null): void {
   getStorage()?.setItem(SYNC_CHECKED_AT_KEY, clean);
 }
 
+export function isLoopbackHttpUrl(serverUrl: string): boolean {
+  try {
+    const parsed = new URL(normalizeServerUrl(serverUrl));
+    return (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' ||
+        parsed.hostname === '127.0.0.1' ||
+        parsed.hostname === '[::1]')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isMixedContentBlocked(serverUrl: string): boolean {
   if (typeof window === 'undefined') return false;
+  const normalized = normalizeServerUrl(serverUrl);
+  if (!normalized) return false;
   return (
     window.location?.protocol === 'https:' &&
-    /^http:\/\//i.test(serverUrl.trim())
+    /^http:\/\//i.test(normalized) &&
+    !isLoopbackHttpUrl(normalized)
   );
 }
 

@@ -33,7 +33,7 @@
 }
 
 .top-bar-meta {
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   color: var(--text-secondary);
   display: flex;
   align-items: center;
@@ -97,7 +97,7 @@
   padding: 0.25rem 0.2rem;
   border-radius: var(--radius-sm);
   cursor: pointer;
-  font-size: 0.75rem;
+  font-size: 0.78125rem;
   font-weight: 600;
   transition: background 0.15s, color 0.15s;
 }

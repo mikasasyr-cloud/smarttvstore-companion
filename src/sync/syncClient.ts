@@ -1,12 +1,27 @@
+import { normalizeUserRole } from '../db/queries/users';
+import { saveAuthSession, setSessionRevokedNotice } from '../security/sessionStore';
 import { isMixedContentBlocked, normalizeServerUrl } from './syncConfig';
 import type {
   ApiErrorShape,
+  EncryptedCostsBundleRecord,
   EncryptedFinanceBundleRecord,
+  EncryptedFinanceEnvelope,
   ServerLoginResponse,
   ServerPingResponse,
   StockAdjustRequest,
   StockAdjustResponse,
 } from './types';
+
+export const SYNC_DISABLED_MSG_AR = 'المزامنة متوقفة مؤقتاً من إعدادات السيرفر';
+export const SYNC_DISABLED_MSG_EN = 'Sync is temporarily paused from server settings';
+export const RATE_LIMITED_MSG_AR =
+  'تم تجاوز عدد المحاولات المسموح به، يرجى الانتظار دقيقة ثم المحاولة مجدداً';
+export const RATE_LIMITED_MSG_EN =
+  'Too many attempts. Please wait a minute and try again.';
+export const SESSION_REVOKED_MSG_AR =
+  'انتهت صلاحية الجلسة أو تم إلغاؤها من السيرفر. يرجى تسجيل الدخول مجدداً.';
+export const SESSION_REVOKED_MSG_EN =
+  'Your session expired or was revoked by the server. Please sign in again.';
 
 export class SyncApiError extends Error {
   readonly status: number;
@@ -38,25 +53,50 @@ async function fetchWithTimeout(
 }
 
 async function parseApiError(res: Response, clearSessionOn401 = false): Promise<SyncApiError> {
-  if (clearSessionOn401 && res.status === 401 && typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('stvs:unauthorized'));
-  }
+  let body: Partial<ApiErrorShape> = {};
   try {
-    const body = (await res.json()) as Partial<ApiErrorShape>;
-    return new SyncApiError(
-      res.status,
-      body.errorCode ?? `HTTP_${res.status}`,
-      body.messageAr ?? `خطأ من السيرفر (${res.status})`,
-      body.messageEn ?? `Server error (${res.status})`,
-    );
+    body = ((await res.json()) as Partial<ApiErrorShape>) ?? {};
   } catch {
+    body = {};
+  }
+
+  const rawCode = String(body.errorCode ?? '').trim().toUpperCase();
+
+  if (res.status === 503 || rawCode === 'COMPANION_SYNC_DISABLED') {
     return new SyncApiError(
-      res.status,
-      `HTTP_${res.status}`,
-      `خطأ من السيرفر (${res.status})`,
-      `Server error (${res.status})`,
+      res.status || 503,
+      'COMPANION_SYNC_DISABLED',
+      SYNC_DISABLED_MSG_AR,
+      SYNC_DISABLED_MSG_EN,
     );
   }
+
+  if (res.status === 429 || rawCode === 'RATE_LIMITED') {
+    return new SyncApiError(
+      res.status || 429,
+      'RATE_LIMITED',
+      RATE_LIMITED_MSG_AR,
+      RATE_LIMITED_MSG_EN,
+    );
+  }
+
+  if (clearSessionOn401 && res.status === 401) {
+    const messageAr = body.messageAr?.trim() || SESSION_REVOKED_MSG_AR;
+    const messageEn = body.messageEn?.trim() || SESSION_REVOKED_MSG_EN;
+    saveAuthSession(null);
+    setSessionRevokedNotice({ messageAr, messageEn });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('stvs:unauthorized'));
+    }
+    return new SyncApiError(401, body.errorCode ?? 'SESSION_REVOKED', messageAr, messageEn);
+  }
+
+  return new SyncApiError(
+    res.status,
+    body.errorCode ?? `HTTP_${res.status}`,
+    body.messageAr ?? `خطأ من السيرفر (${res.status})`,
+    body.messageEn ?? `Server error (${res.status})`,
+  );
 }
 
 function buildNetworkError(baseUrl: string): SyncApiError {
@@ -115,7 +155,11 @@ export async function loginWithSyncServer(
     if (!res.ok) {
       return { kind: 'REJECTED', error: await parseApiError(res) };
     }
-    return { kind: 'OK', data: (await res.json()) as ServerLoginResponse };
+    const rawData = (await res.json()) as ServerLoginResponse;
+    return {
+      kind: 'OK',
+      data: { ...rawData, role: normalizeUserRole(rawData.role) },
+    };
   } catch (err) {
     const apiErr = err instanceof SyncApiError ? err : buildNetworkError(baseUrl);
     return { kind: 'UNREACHABLE', error: apiErr };
@@ -156,6 +200,40 @@ export async function downloadSanitizedDb(
       bytes: new Uint8Array(await res.arrayBuffer()),
       etag: res.headers.get('ETag'),
     };
+  } catch (err) {
+    if (err instanceof SyncApiError) throw err;
+    throw buildNetworkError(baseUrl);
+  }
+}
+
+export async function fetchEncryptedCostsBundle(
+  rawUrl: string,
+  token: string,
+  password: string,
+): Promise<EncryptedCostsBundleRecord> {
+  const baseUrl = normalizeServerUrl(rawUrl);
+  try {
+    const res = await fetchWithTimeout(
+      `${baseUrl}/api/companion/sync/costs-encrypted`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ password }),
+      },
+      15000,
+    );
+    if (!res.ok) throw await parseApiError(res, true);
+    const raw = (await res.json()) as Record<string, unknown>;
+    const envelope = (raw.costsBundle ??
+      raw.financeBundle ??
+      raw.bundle ??
+      raw) as EncryptedFinanceEnvelope;
+    const syncedAtUtc =
+      typeof raw.syncedAtUtc === 'string' ? raw.syncedAtUtc : new Date().toISOString();
+    return { costsBundle: envelope, syncedAtUtc };
   } catch (err) {
     if (err instanceof SyncApiError) throw err;
     throw buildNetworkError(baseUrl);
